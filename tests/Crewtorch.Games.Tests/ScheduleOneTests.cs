@@ -107,6 +107,20 @@ public sealed class ScheduleOneTests : IDisposable
     }
 
     [Fact]
+    public void Odd_values_cause_no_errors()
+    {
+        var folder = Save(1);
+        Write(folder, "Game.json", """{ "OrganisationName": "\ud800", "Seed": 5 }""");
+        Write(folder, "Players/Player_0/Player.json", """{ "PlayerCode": "\ud800" }""");
+        Assert.Equal("Schedule I", Assert.Single(game.FindSaves(Anna)!).Info.Title);
+        foreach (var progress in new[] { long.MinValue, -1, long.MaxValue })
+        {
+            Assert.True(rules.Played(progress) >= TimeSpan.Zero);
+            Assert.True(new DirtTown.DirtTownRules().Played(progress) >= TimeSpan.Zero);
+        }
+    }
+
+    [Fact]
     public void Nobody_loses_a_character_when_hosts_change()
     {
         var first = Pack(Save(1, host: Anna, guests: [Ben, Cleo]));

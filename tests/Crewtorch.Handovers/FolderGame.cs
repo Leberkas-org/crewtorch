@@ -24,6 +24,17 @@ static class FolderGame
         Save(save, player, 1, new(1), int.MaxValue);
     }
 
+    /// <summary>Starts with a copy of a real save.</summary>
+    public static void Copy(string from, string save)
+    {
+        foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            var to = Path.Combine(save, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            File.Copy(file, to);
+        }
+    }
+
     static void Write(string save, string name, string content)
     {
         var path = Path.Combine(save, name);
@@ -31,7 +42,7 @@ static class FolderGame
         File.WriteAllText(path, content);
     }
 
-    static void Save(string save, string player, long played, Random random, int stopAt)
+    static void Save(string save, string player, long played, Random random, int stopAt, bool isCut = false)
     {
         Write(save, "Players/Player_0/Player.json", $$"""{ "PlayerCode": "{{player}}" }""");
         for (var i = 0; i < Files; i++)
@@ -40,7 +51,7 @@ static class FolderGame
             var name = $"Properties/Place{i % 7}/Objects/{i}.json";
             if (i == stopAt)
             {
-                Write(save, name, content[..(content.Length / 2)]);
+                if (isCut) Write(save, name, content[..(content.Length / 2)]);
                 return;
             }
             Write(save, name, content);
@@ -55,13 +66,15 @@ static class FolderGame
         var character = Path.Combine(save, "Players", "Player_0", "Player.json");
         if (File.Exists(character) && !File.ReadAllText(character).Contains(player, StringComparison.Ordinal)) return 5;
         using var time = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(save, "Time.json")));
-        var played = time.RootElement.GetProperty("Playtime").GetInt64();
+        var played = (long)time.RootElement.GetProperty("Playtime").GetDouble();
         for (var i = 0; i < saves + crash; i++)
         {
             // A good save has to be left alone long enough to be copied. The real game waits minutes.
             Thread.Sleep(i == saves ? 10_000 : random.Next(300, 2500));
-            Save(save, player, ++played, random, i == saves ? random.Next(20, Files) : int.MaxValue);
-            if (i == saves) return 1;
+            // Every second crash happens between two files, so that no file looks damaged.
+            var isCut = random.Next(2) == 0;
+            Save(save, player, ++played, random, i == saves ? random.Next(20, Files) : int.MaxValue, isCut);
+            if (i == saves) return isCut ? 1 : 3;
             File.AppendAllText(report, Hash(save) + "\n");
         }
         Thread.Sleep(random.Next(500));

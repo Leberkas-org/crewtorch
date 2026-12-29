@@ -92,7 +92,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
         Receive<StepFailed>(m => { stepRuns = false; Failed(m.Error); });
         Receive<LookFailed>(m =>
         {
-            lookRuns = lookIsOld = false;
+            lookRuns = lookIsOld = isSettled = false;
             lookNotBefore = Now + lookPause;
             lookPause = lookPause * 2 < LongestLookPause ? lookPause * 2 : LongestLookPause;
             Failed(m.Error);
@@ -323,6 +323,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     /// <summary>Steam Cloud can bring back a save that was moved out. It is left alone, but the player should not load it.</summary>
     bool IsBack(LibraryCopy old)
     {
+        if (old.FileName.Length == 0) return false;
         var path = InGame(old.FileName);
         try
         {
@@ -330,7 +331,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
             if (stamp != lastBack.Stamp || old.Hash != lastBack.Hash) lastBack = (stamp, old.Hash, saves.Has(path, old.Hash));
             return lastBack.IsSame;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UnexpectedFileException)
+        catch (Exception)
         {
             return false; // Somebody is just writing it. It is not our save any more.
         }
@@ -369,7 +370,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
             case Sighting.Finished save:
                 var run = notes.Run ?? new(Guid.NewGuid(), m.Process ?? "");
                 // The player can be wrong, so what was uploaded before must stay in the history.
-                if (save.Stamp == notes.Accepted) run = run with { Id = Guid.NewGuid() };
+                if (save.Stamp == notes.Accepted || (saves.CanBeMixed && (m.Process is null || parts.Watch.Running is null))) run = run with { Id = Guid.NewGuid() };
                 var outgoing = new Outgoing(Guid.NewGuid(), run.Id, m.CopyName, save.Hash, save.Info, parts.Watch.InstalledBuild ?? "", save.Stamp.ModifiedAt);
                 // A newer save of the same run replaces one that was not sent yet.
                 var replaced = notes.Queue.LastOrDefault() is { RequestId: null } last && last.RunId == run.Id ? last : null;

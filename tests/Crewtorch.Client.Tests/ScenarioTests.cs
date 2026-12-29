@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using Crewtorch.Client.Files;
 using Crewtorch.Client.Worlds;
@@ -507,6 +508,26 @@ public class InterruptionTests(Mongo mongo) : ScenarioTests(mongo)
 public sealed class FolderHostingTests(Mongo mongo) : HostingTests(mongo)
 {
     private protected override Shape Shape => Shape.Folder;
+
+    [Fact]
+    public async Task Crash_between_two_files_does_not_replace_the_last_good_save()
+    {
+        await anna.Host(world);
+        anna.Play.Start();
+        anna.Save(200, "good");
+        await IsHead(200, "good");
+        var good = (await anna.Friend.Look(shared)).Head;
+
+        // Every file is complete, so nobody can see that they do not belong together.
+        File.WriteAllText(Path.Combine(anna.InGame(), "Things", "0.json"), """{ "from": "the next save" }""");
+        anna.Play.Close();
+        for (var i = 0; (await anna.Friend.Look(shared)).Head.Id == good.Id; i++)
+        {
+            Assert.True(i < 200);
+            await Task.Delay(50);
+        }
+        Assert.Contains(await anna.Friend.Get<ImmutableList<Protocol.Version>>($"/v1/groups/{group}/worlds/{world}/versions"), v => v.Id == good.Id);
+    }
 
     [Fact]
     public async Task Everybody_keeps_their_character_when_the_host_changes()

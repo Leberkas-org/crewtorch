@@ -51,7 +51,7 @@ public sealed partial class ScheduleOneRules : IGameRules, IFolderRules
         {
             return null;
         }
-        if (!isComplete || seed is not { } mark || played is not (>= 0 and < 1e12)) return null;
+        if (!isComplete || seed is not { } mark || played is not (>= 0 and < int.MaxValue)) return null;
         title = string.IsNullOrWhiteSpace(title) ? "Schedule I" : title.Trim();
         return new("save", title[..Math.Min(title.Length, LongestTitle)], mark.ToString(CultureInfo.InvariantCulture), (long)played);
     }
@@ -67,7 +67,7 @@ public sealed partial class ScheduleOneRules : IGameRules, IFolderRules
 
     public Sentence HowToLoad(string fileName, SaveInfo info, DateTimeOffset savedAt) => new(ScheduleOneSentences.LoadSlot, info.Title, SlotName().Match(fileName).Groups[1].Value);
 
-    public TimeSpan Played(long progress) => TimeSpan.FromSeconds(progress);
+    public TimeSpan Played(long progress) => TimeSpan.FromSeconds(Math.Clamp(progress, 0, int.MaxValue));
 
     public IGameLog CreateLog() => new SilentLog();
 
@@ -88,7 +88,14 @@ public sealed partial class ScheduleOneRules : IGameRules, IFolderRules
 
     static ReadOnlySpan<byte> WithoutMark(ReadOnlySpan<byte> content) => content.StartsWith("\uFEFF"u8) ? content[3..] : content;
 
-    static string? Text(byte[] content, string name) => Value(content, name) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+    static string? Text(byte[] content, string name) => Value(content, name) is { ValueKind: JsonValueKind.String } value ? Text(value) : null;
+
+    static string? Text(JsonElement value)
+    {
+        try { return value.GetString(); }
+        catch (InvalidOperationException) { return null; } // It has half a character.
+    }
+
     static double? Number(byte[] content, string name) => Value(content, name) is { ValueKind: JsonValueKind.Number } value && value.TryGetDouble(out var number) ? number : null;
 
     static JsonElement? Value(byte[] content, string name)

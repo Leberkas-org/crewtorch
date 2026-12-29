@@ -31,6 +31,10 @@ public sealed class BadPackageException(string message, Exception? inner = null)
 /// </summary>
 public static class FolderPackage
 {
+    const string SetAside = "Crewtorch/";
+    const int DeepestFolder = 12;
+    const long LargestDetails = 16 << 20;
+
     static readonly EnumerationOptions Everything = new() { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false };
     static readonly HashSet<string> Devices = new(["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
         .. Enumerable.Range(0, 10).SelectMany(i => new[] { "COM" + i, "LPT" + i })], StringComparer.OrdinalIgnoreCase);
@@ -49,46 +53,45 @@ public static class FolderPackage
             return File.Exists(path) ? Content(path) : null;
         }
 
-        var (files, folders) = (new List<string>(), new List<string>());
-        var size = 0L;
+        // The name in the folder and the name in the package.
+        var entries = new List<(string Name, string Shared, bool IsFile)>();
+        var (count, size) = (0, 0L);
         foreach (var entry in Entries(folder))
         {
             var name = Path.GetRelativePath(folder, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
             if (!IsSafe(name)) throw new BadPackageException($"The name {name} is not allowed.");
-            if (entry is FileInfo file)
-            {
-                files.Add(name);
-                size += file.Length;
-            }
-            else if (!Directory.EnumerateFileSystemEntries(entry.FullName).Any()) folders.Add(name);
-            if (files.Count + folders.Count > rules.MostFiles || size > rules.MostBytes) throw new BadPackageException("This is too much for a save.");
+            size += (entry as FileInfo)?.Length ?? 0;
+            if (entry is FileInfo || !Directory.EnumerateFileSystemEntries(entry.FullName).Any()) entries.Add((name, name, entry is FileInfo));
+            if (++count > rules.MostFiles || size > rules.MostBytes) throw new BadPackageException("This is too much for a save.");
         }
 
         var host = rules.FolderOfHost(Read)
-            ?? (player is { } me && files.Concat(folders).Any(f => IsIn(f, rules.HostFolder)) ? rules.FolderOf(me) : null);
-        // Left from an earlier time as a guest. What the host plays is newer, and there can be only one of each.
-        if (host is not null) files.RemoveAll(f => IsIn(f, host));
-        if (host is not null) folders.RemoveAll(f => IsIn(f, host));
-        string Shared(string name) => host is null ? name : Renamed(name, rules.HostFolder, host);
+            ?? (player is { } me && entries.Exists(e => IsIn(e.Name, rules.HostFolder)) ? rules.FolderOf(me) : null);
+        if (host is not null)
+        {
+            // A second character of the host is left from an earlier time as a guest. The game does not use it any more,
+            // but it might be the one the player misses. So it is kept where the game does not look.
+            if (entries.Exists(e => IsIn(e.Name, host))) entries.RemoveAll(e => IsIn(e.Name, SetAside + host));
+            entries = entries.ConvertAll(e => e with { Shared = IsIn(e.Name, host) ? SetAside + e.Name : Renamed(e.Name, rules.HostFolder, host) });
+        }
 
         using var tar = new TarWriter(to, TarEntryFormat.Ustar, leaveOpen: true);
-        foreach (var (name, isFile) in files.Select(f => (f, true)).Concat(folders.Select(f => (f, false))).OrderBy(f => Shared(f.Item1), StringComparer.Ordinal))
+        foreach (var (name, shared, isFile) in entries.OrderBy(e => e.Shared, StringComparer.Ordinal))
         {
-            var entry = Entry(isFile ? TarEntryType.RegularFile : TarEntryType.Directory, Shared(name));
-            if (isFile) entry.DataStream = new MemoryStream(Content(Path.Combine(folder, name)));
-            tar.WriteEntry(entry);
-        }
-    }
-
-    static UstarTarEntry Entry(TarEntryType type, string name)
-    {
-        try
-        {
-            return new(type, name) { ModificationTime = DateTimeOffset.UnixEpoch, Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite };
-        }
-        catch (ArgumentException e)
-        {
-            throw new BadPackageException($"The name {name} is too long.", e);
+            try
+            {
+                var entry = new UstarTarEntry(isFile ? TarEntryType.RegularFile : TarEntryType.Directory, shared)
+                {
+                    ModificationTime = DateTimeOffset.UnixEpoch,
+                    Mode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                };
+                if (isFile) entry.DataStream = new MemoryStream(Content(Path.Combine(folder, name)));
+                tar.WriteEntry(entry);
+            }
+            catch (ArgumentException e)
+            {
+                throw new BadPackageException($"The name {name} is too long.", e);
+            }
         }
     }
 
@@ -96,17 +99,35 @@ public static class FolderPackage
     /// <exception cref="BadPackageException">Nothing was written.</exception>
     public static void Unpack(Stream package, string folder, IFolderRules rules, SteamId player)
     {
-        string InGame(string name) => Renamed(name, rules.FolderOf(player), rules.HostFolder);
         var start = package.Position;
+        var own = rules.FolderOf(player);
+        var details = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var kept = 0L;
+        Read(package, (name, isFile, length, content) =>
+        {
+            if (!isFile || !IsIn(name, own) || kept + length > LargestDetails || details.Count >= rules.MostFiles) return;
+            kept += length;
+            using var copy = new MemoryStream();
+            content?.CopyTo(copy);
+            details[Renamed(name, own, rules.HostFolder)] = copy.ToArray();
+        });
+        // A folder with the name of this player that says it belongs to somebody else stays what it is.
+        var isOwn = rules.FolderOfHost(details.GetValueOrDefault) is not { } host || host == own;
+        string InGame(string name) => isOwn ? Renamed(name, own, rules.HostFolder) : name;
+
+        package.Position = start;
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var size = 0L;
         Read(package, (name, isFile, length, _) =>
         {
             size += length;
+            for (var i = name.LastIndexOf('/'); i > 0 && folders.Add(InGame(name[..i])); i = name.LastIndexOf('/', i - 1)) { }
             if (!names.Add(InGame(name))) throw new BadPackageException($"The name {name} is used twice.");
-            if (names.Count > rules.MostFiles || size > rules.MostBytes) throw new BadPackageException("This is too much for a save.");
+            if (names.Count + folders.Count > rules.MostFiles || size > rules.MostBytes) throw new BadPackageException("This is too much for a save.");
         });
         if (names.Count == 0) throw new BadPackageException("The package is empty.");
+        if (folders.Overlaps(names)) throw new BadPackageException("A name is used for a file and for a folder.");
 
         package.Position = start;
         Directory.CreateDirectory(folder);
@@ -162,5 +183,5 @@ public static class FolderPackage
 
     static bool IsSafe(string name) =>
         name.Length is > 0 and <= 200 && !name.Any(c => char.IsControl(c) || "\\:*?\"<>|".Contains(c))
-        && name.Split('/').All(part => part.Length > 0 && part[^1] is not ('.' or ' ') && part[0] != ' ' && !Devices.Contains(part.Split('.')[0].TrimEnd()));
+        && name.Split('/') is { Length: <= DeepestFolder } parts && parts.All(part => part.Length > 0 && part[^1] is not ('.' or ' ') && part[0] != ' ' && !Devices.Contains(part.Split('.')[0].TrimEnd()));
 }

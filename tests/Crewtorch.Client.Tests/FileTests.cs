@@ -318,6 +318,22 @@ public sealed class FolderFileTests : IDisposable
     }
 
     [Fact]
+    public void Leftovers_that_cannot_be_deleted_do_not_stop_anything()
+    {
+        Write(9);
+        var things = Path.Combine(path, "Things", "0.json");
+        File.SetAttributes(things, FileAttributes.ReadOnly);
+        var hash = Saves().CopyUnchanged(path, Library("other"))!;
+        Saves().MoveOut(path, Library("library.save"), hash);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(saves));
+
+        // A leftover from an earlier time goes away with the next step.
+        Directory.CreateDirectory(Path.Combine(saves, "~crewtorch-old-1.tmp", "Inside"));
+        Saves().Place(Library("library.save"), path, hash);
+        Assert.Equal([path], Directory.EnumerateFileSystemEntries(saves));
+    }
+
+    [Fact]
     public void Folder_that_is_not_ours_is_never_replaced_or_moved()
     {
         Write(5, "private");

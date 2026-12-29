@@ -98,10 +98,34 @@ public sealed class FolderPackageTests : IDisposable
     }
 
     [Fact]
-    public void Old_guest_character_of_the_host_is_left_out()
+    public void Second_character_of_the_host_is_set_aside_and_not_lost()
     {
         var package = Pack(Folder("a", [.. Hosted, ("Players/Player_76561198000000001/Inventory.json", "old")]));
+        foreach (var player in new[] { Anna, Ben })
+        {
+            var folder = Unpack(package, player);
+            Assert.Equal("old", Files(folder)["Crewtorch/Players/Player_76561198000000001/Inventory.json"]);
+            Assert.Equal(package, Pack(folder));
+        }
         Assert.Equal("anna's", Files(Unpack(package, Ben))["Players/Player_76561198000000001/Inventory.json"]);
+    }
+
+    [Fact]
+    public void Character_that_names_another_player_is_not_given_away()
+    {
+        var package = Pack(Folder("a", ("Game.json", "game"), ("Players/Player_76561198000000002/Player.json", "76561198000000003")));
+        var bens = Unpack(package, Ben);
+        Assert.True(File.Exists(Path.Combine(bens, "Players", "Player_76561198000000002", "Player.json")));
+        Assert.Equal(package, Pack(bens, Ben));
+    }
+
+    /// <summary>All stored saves have hashes like this. If this test fails after an update of .NET, they could not be placed any more.</summary>
+    [Fact]
+    public void Package_is_the_same_in_every_version_of_the_app()
+    {
+        var folder = Folder("a", Hosted);
+        Directory.CreateDirectory(Path.Combine(folder, "Empty"));
+        Assert.Equal("b55ef1f73f4d9d352eea9d9a34afeb99f3458486195981e1ae79bdb91e463a9b", Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Pack(folder))));
     }
 
     [Fact]
@@ -136,6 +160,9 @@ public sealed class FolderPackageTests : IDisposable
         Refuses(Tar(("link", "", TarEntryType.SymbolicLink)));
         Refuses(Tar(("link", "", TarEntryType.HardLink)));
         Refuses(Tar([.. Enumerable.Range(0, 21).Select(i => ($"f{i}", "x", TarEntryType.RegularFile))]));
+        Refuses(Tar([.. Enumerable.Range(0, 5).Select(i => ($"{i}/a/b/c/d/f", "", TarEntryType.RegularFile))])); // Every folder counts.
+        Refuses(Tar((string.Join('/', Enumerable.Repeat("a", 13)), "", TarEntryType.RegularFile)));
+        Refuses(Tar(("a", "x", TarEntryType.RegularFile), ("a/b", "x", TarEntryType.RegularFile)));
         Refuses(Tar(("large", new string('x', 10_001), TarEntryType.RegularFile)));
         Refuses("not a package"u8.ToArray());
         Refuses(Pack(Folder("a", Hosted))[..2000]);
@@ -146,6 +173,7 @@ public sealed class FolderPackageTests : IDisposable
     public void Links_and_too_much_content_are_not_packed()
     {
         Assert.Throws<BadPackageException>(() => Pack(Folder("many", [.. Enumerable.Range(0, 21).Select(i => ($"f{i}", "x"))])));
+        Assert.Throws<BadPackageException>(() => Pack(Folder("name", (new string('ü', 60) + ".json", "x"))));
         Assert.Throws<BadPackageException>(() => Pack(Folder("large", ("large", new string('x', 10_001)))));
         var folder = Folder("link", ("a", "x"));
         try { File.CreateSymbolicLink(Path.Combine(folder, "secret"), Path.Combine(root, "large", "large")); }

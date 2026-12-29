@@ -88,7 +88,7 @@ public sealed partial class DirtTownRules : IGameRules
             : new(DirtTownSentences.LoadNumber, info.Title, slot, savedAt.ToLocalTime(), fileName);
     }
 
-    public TimeSpan Played(long progress) => TimeSpan.FromSeconds(progress / TicksPerSecond);
+    public TimeSpan Played(long progress) => TimeSpan.FromSeconds(Math.Clamp(progress / TicksPerSecond, 0, int.MaxValue));
 
     public IGameLog CreateLog() => new DirtTownLog();
 

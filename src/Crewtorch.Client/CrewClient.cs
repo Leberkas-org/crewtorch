@@ -140,13 +140,14 @@ public sealed class CrewClient : IAsyncDisposable
     readonly Task line;
     readonly Func<Game, IGameWatch> watchFor;
     readonly AccountFolder notes;
+    readonly TimeProvider clock;
     ClientState state = ClientState.Start;
 
     public CrewClient(ClientFolder folder, ServerApi api, SteamId player, TimeProvider? clock = null, Func<Game, IGameWatch>? watch = null,
         Func<string, Game?>? games = null, SaveFiles? files = null, Func<Uri, CancellationToken, Task<System.Net.WebSockets.WebSocket>>? connector = null, TimeSpan? lookEvery = null)
     {
         (Api, Player) = (api, player);
-        var time = clock ?? TimeProvider.System;
+        var time = this.clock = clock ?? TimeProvider.System;
         system = ActorSystem.Create("crewtorch", ConfigurationFactory.ParseString("akka { loglevel = WARNING, stdout-loglevel = WARNING, coordinated-shutdown.run-by-clr-shutdown-hook = off }"));
         watchFor = watch ?? (game => new GameWatch(game, time));
         notes = folder.For(api.Server, player);
@@ -200,7 +201,11 @@ public sealed class CrewClient : IAsyncDisposable
         var copy = Path.Combine(Path.GetTempPath(), $"crewtorch-{Guid.NewGuid():N}.save");
         try
         {
-            if (GameSaves.Of(game, Player, new()).CopyUnchanged(save.Path, copy) is null || game.Read(copy) is not { } info)
+            // The game may be saving right now.
+            var saves = GameSaves.Of(game, Player, new());
+            var before = saves.StampOf(save.Path);
+            await Task.Delay(saves.Settled, clock, stop);
+            if (saves.StampOf(save.Path) != before || saves.CopyUnchanged(save.Path, copy) is null || game.Read(copy) is not { } info)
                 throw new UnexpectedFileException(new(Say.SaveIsChanging));
             var entry = Transfers.Describe(copy, game.Rules.SharedFileName(info));
             await new Transfers(system.Materializer()).Upload(Api, group, copy, entry, progress, stop);

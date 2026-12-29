@@ -12,11 +12,11 @@ using Crewtorch.Protocol;
 // Two players hand a world back and forth through the real server, with the real command-line client and a fake game.
 // Clients and games are killed at random moments and the server is restarted. No finished save may get lost.
 //
-// Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed] [folder]
+// Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed] [folder [start=<a copy of a real save>]]
 
 if (args is ["play", _, _, _, _, var player]) return FolderGame.Play(args[1], int.Parse(args[2], CultureInfo.InvariantCulture), int.Parse(args[3], CultureInfo.InvariantCulture), args[4], player);
 if (args is ["play", ..]) return FakeGame.Play(args[1], int.Parse(args[2], CultureInfo.InvariantCulture), int.Parse(args[3], CultureInfo.InvariantCulture), args[4]);
-if (args is not [var cli, var project, var port, var count, ..]) { Console.WriteLine("Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed] [folder]"); return 2; }
+if (args is not [var cli, var project, var port, var count, ..]) { Console.WriteLine("Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed] [folder [start=<a copy of a real save>]]"); return 2; }
 
 var seed = args.Length > 4 ? int.Parse(args[4], CultureInfo.InvariantCulture) : Environment.TickCount;
 var folders = args.Contains("folder");
@@ -31,7 +31,8 @@ var ben = new Pc($"b{seed}", "76561198000000002", root, cli, project, server, fo
 var group = await anna.Api.CreateGroup("Handovers " + seed);
 await anna.Api.AddMember(group.Id, ben.Player.Value.ToString(CultureInfo.InvariantCulture));
 var start = Path.Combine(root, folders ? "SaveGame_1" : "start.save");
-if (folders) FolderGame.Create(start, "76561198000000001");
+if (args.FirstOrDefault(a => a.StartsWith("start=", StringComparison.Ordinal)) is { } real) FolderGame.Copy(real["start=".Length..], start);
+else if (folders) FolderGame.Create(start, "76561198000000001");
 else File.WriteAllBytes(start, FakeGame.Content(1, random));
 var worldId = Guid.Parse((await anna.Run("share", group.Id.ToString(), start, "World")).Trim().Split(' ', '\n')[^1]);
 
@@ -53,12 +54,22 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
     if (random.Next(3) == 0) client = await KillAndContinue(me, client);
     if (random.Next(10) == 0) { restarts++; Compose.Run(project, "restart", "-t", "2", "server"); }
     await game.WaitForExitAsync();
-    Require(game.ExitCode is 0 or 1, "Somebody got the character of another player.");
+    Require(game.ExitCode is not 5, "Somebody got the character of another player.");
     var finished = me.Finished();
     saves += finished.Count;
     var last = finished.LastOrDefault();
 
-    if (crash)
+    if (game.ExitCode == 3)
+    {
+        // Nobody can see that this save is a mix. It is shared, but the good one before it stays.
+        crashes++;
+        var mix = Hash(placed);
+        client.Type("stop");
+        await client.Ends();
+        await IsStored(mix, "after a crash between two files");
+        if (last is not null) await IsStored(last, "after a crash between two files");
+    }
+    else if (crash)
     {
         crashes++;
         await client.Says("not complete");
@@ -112,6 +123,8 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
             await Task.Delay(1500);
             again.Kill();
             if ((await World()).Hosting is not null) await me.Start("stop-hosting", worldId.ToString()).Ends(0, 1);
+            // This one may have been killed while it moved the save out. The next start finishes that.
+            await me.Start("watch").Ends();
         }
         else await client.Ends();
         await IsStored(last!, "after handing back");

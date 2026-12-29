@@ -13,6 +13,12 @@ public abstract class GameSaves
     public static GameSaves Of(Game game, SteamId player, SaveFiles files) =>
         game.Rules.Folder is { } rules ? new FolderSaves(files, rules, player) : new SingleFiles(files);
 
+    /// <summary>
+    /// The game can crash between two files, and then every file is complete although they do not belong together. So a
+    /// save that was finished while the game is closed must not replace the one before it.
+    /// </summary>
+    public virtual bool CanBeMixed => false;
+
     /// <summary>A save counts as finished when it did not change for this time.</summary>
     public abstract TimeSpan Settled { get; }
     public abstract bool Exists(string path);
@@ -53,6 +59,9 @@ public abstract class GameSaves
 
     sealed class FolderSaves(SaveFiles files, IFolderRules rules, SteamId player) : GameSaves
     {
+        const string Old = "old-";
+
+        public override bool CanBeMixed => true;
         public override TimeSpan Settled => rules.Settled;
         public override bool Exists(string path) => Directory.Exists(path);
 
@@ -111,7 +120,6 @@ public abstract class GameSaves
 
         static string Beside(string path, string name) => Path.Combine(Path.GetDirectoryName(path)!, SaveFiles.TemporaryPrefix + name + ".tmp");
         static string Coming(string target, string hash) => Beside(target, hash[..16]);
-        static string Going(string source, string hash) => Beside(source, "old-" + hash[..16]);
 
         public override void ForgetPlacing(string target, string hash)
         {
@@ -122,6 +130,7 @@ public abstract class GameSaves
         public override void Place(string source, string target, string hash)
         {
             SaveFiles.RefuseLinks(target);
+            Sweep(target);
             var temporary = Coming(target, hash);
             if (Exists(target))
             {
@@ -155,7 +164,6 @@ public abstract class GameSaves
         public override void MoveOut(string source, string target, string hash)
         {
             SaveFiles.RefuseLinks(source);
-            var going = Going(source, hash);
             if (Exists(source))
             {
                 var temporary = target + ".tmp";
@@ -168,19 +176,35 @@ public abstract class GameSaves
                 File.Move(temporary, target, overwrite: true);
                 files.Did("complete in the library");
                 if (!Has(source, hash)) throw new UnexpectedFileException(new(Say.FileChanged, Path.GetFileName(source)));
-                Forget(going);
                 // In one step, so the game never sees a folder that is half deleted.
-                Directory.Move(source, going);
+                Directory.Move(source, Beside(source, Old + Guid.NewGuid().ToString("N")));
                 files.Did("removed from the game folder");
             }
             else if (!SaveFiles.Has(target, hash)) throw new UnexpectedFileException(new(Say.FileGone, Path.GetFileName(source)));
-            Forget(going);
+            Sweep(source);
+        }
+
+        /// <summary>
+        /// Deletes what was moved out. All of it is in the library already, so it does not matter if another program still
+        /// holds a file. The next step tries again.
+        /// </summary>
+        static void Sweep(string save)
+        {
+            var folder = Path.GetDirectoryName(save)!;
+            if (!Directory.Exists(folder)) return;
+            foreach (var old in Directory.EnumerateDirectories(folder, SaveFiles.TemporaryPrefix + Old + "*").ToList())
+                try { Forget(old); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
 
         /// <summary>Only for folders with the names above. Nobody else uses them.</summary>
         static void Forget(string folder)
         {
-            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+            if (!Directory.Exists(folder)) return;
+            // Windows does not delete files that are marked as read-only.
+            foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
+                if (file.IsReadOnly) file.IsReadOnly = false;
+            Directory.Delete(folder, recursive: true);
         }
     }
 }
