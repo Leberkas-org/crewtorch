@@ -94,6 +94,23 @@ public sealed class AccountFolder(string root)
     public IEnumerable<Guid> Worlds() => !Directory.Exists(root) ? [] : Directory.EnumerateDirectories(root)
         .Select(f => Guid.TryParse(Path.GetFileName(f), out var world) ? world : (Guid?)null).OfType<Guid>().ToList();
 
+    JsonFile<LiveMessage> LastKnownFile => new(Path.Combine(root, "last-known.json"), ProtocolJson.Default.LiveMessage);
+
+    /// <summary>What the server showed last, for showing names without a connection. Nothing may be decided with it.</summary>
+    public Snapshot? LastKnown
+    {
+        get
+        {
+            try { return LastKnownFile.Read() as Snapshot; }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { return null; }
+        }
+        set
+        {
+            try { if (value is not null) LastKnownFile.Write(value); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // Only names are missing next time.
+        }
+    }
+
     /// <summary>A world is hosted here or a transfer is not finished. Notes that cannot be read count as well.</summary>
     public bool IsWorking => Worlds().Any(world =>
     {

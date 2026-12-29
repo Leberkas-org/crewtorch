@@ -1,3 +1,5 @@
+using Crewtorch.Client;
+using Crewtorch.Client.Server;
 using Crewtorch.Client.Worlds;
 using Crewtorch.Core;
 using Crewtorch.Protocol;
@@ -37,8 +39,10 @@ static class Questions
     static async Task<QuestionModel?> Two(AppModel app, WorldModel world)
     {
         var t = app.Texts;
-        if (world.Status is not { Mine: { } mineId, World: { } shared }) return null;
-        var versions = await app.Client!.Api.Versions(shared.GroupId, shared.Id);
+        var versions = await app.Client!.Api.Versions(world.Status.GroupId, world.Id);
+        if (world.Status.Mine is not { } mineId) return null; // Answered in the meantime.
+        // Which version is the current one and who is hosting must not come from an old state.
+        if (world.Status.World is not { } shared) throw new ServerUnreachableException(new(Say.CannotReachNow));
         var (mine, theirs) = (versions.Find(v => v.Id == mineId), versions.Find(v => v.Id == shared.Head.Id) ?? shared.Head);
         var author = Face.NameOf(theirs.Author);
         var host = shared.Hosting is { } hosting ? Face.NameOf(hosting.Host) : null;

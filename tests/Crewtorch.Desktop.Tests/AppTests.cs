@@ -154,12 +154,23 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
 
         // The same question is open after an update of the app.
         await app.Stop();
-        app.Begin();
+        app.Updates.Ready = "9.9.9";
+        app.Begin(isOffline: true);
         await app.Shows("There are two versions");
+        Assert.Equal(("Our valley", "Dirt Town"), (app.World.Name, app.World.GameName));
+        Assert.Equal(["A", "B", "C"], app.World.Crew.Select(m => m.Initial));
+        Assert.False(app.Model.IsOnline);
+        await app.Model.FindUpdate();
+        await app.Click("At the next start"); // An open decision can wait, so it does not block an update.
+        app.Window.Shoot("two-offline");
+        await app.Click("Decide now");
+        Assert.False(app.Model.HasQuestion);
+        Assert.Contains("cannot be reached", app.Model.Notice);
+        anna.Cable.Plug();
         ben.Play.Close();
         await ben.Until(world, Phase.Ready);
         await ben.Ask(world, new Wish.HandBack());
-        await app.Until(() => app.World.World is { Hosting: null }, "Ben has finished");
+        await app.Until(() => app.World.Status.World is { Hosting: null }, "Ben has finished");
         await app.Click("Decide now");
         await app.Click(push ? "Use my version" : "Keep the version of Ben");
         await app.Shows("Nobody is hosting");
@@ -481,6 +492,23 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         app.Model.Tick();
         Dispatcher.UIThread.RunJobs();
         Assert.True(Icon().HasPicture);
+    });
+
+    [Fact]
+    public Task Saves_are_known_without_a_connection_but_not_who_hosts() => With(ben, async app =>
+    {
+        await anna.Host(world);
+        await app.Shows("Anna is hosting but not playing");
+        await app.Stop();
+        app.Toasts.Clear();
+        app.Begin(isOffline: true);
+        await app.Shows("Waiting for the server");
+        Assert.Equal(("Our valley", "Dirt Town"), (app.World.Name, app.World.GameName));
+        Assert.False(app.Window.Button("Host")!.IsEffectivelyEnabled);
+        app.Window.Shoot("started-offline");
+        ben.Cable.Plug();
+        await app.Shows("Anna is hosting but not playing");
+        Assert.Empty(app.Toasts); // It is not news.
     });
 
     /// <summary>Every page and question in both languages: nothing is cut off, and the keyboard reaches every button.</summary>

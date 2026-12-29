@@ -28,6 +28,7 @@ public sealed class AppModel : PageModel
     readonly Queue<QuestionModel> questions = [];
     readonly Dictionary<Guid, WorldModel> worlds = [];
     ClientState last = ClientState.Start;
+    Snapshot? lastKnown;
     int updating;
     string? readyUpdate;
     bool isLookingForUpdate, hasAskedForUpdate;
@@ -115,6 +116,7 @@ public sealed class AppModel : PageModel
     void Start(Uri server, SteamId player, string token)
     {
         Player = player;
+        lastKnown = parts.Folder.For(server, player).LastKnown;
         Client = parts.Open(parts.Connect(server, token), player);
         Client.Changed += OnChanged;
         TakeState();
@@ -124,7 +126,7 @@ public sealed class AppModel : PageModel
     {
         if (Client is not { } client) return;
         client.Changed -= OnChanged;
-        Client = null;
+        (Client, lastKnown) = (null, null);
         (State, last) = (ClientState.Start, ClientState.Start);
         worlds.Clear();
         questions.Clear();
@@ -149,7 +151,8 @@ public sealed class AppModel : PageModel
     {
         Interlocked.Exchange(ref updating, 0);
         if (Client is null) return;
-        (last, State) = (State, Client.State);
+        (last, State) = (State, WithLastKnown(Client.State));
+        if (Client.State.HasSnapshot) Remember(Client);
         foreach (var id in worlds.Keys.Except(State.Worlds.Keys).ToList()) worlds.Remove(id);
         foreach (var (id, status) in State.Worlds)
         {
@@ -164,6 +167,25 @@ public sealed class AppModel : PageModel
         if (Page is WorldPageModel { World.Id: var shown } && !worlds.ContainsKey(shown)) Page = Overview;
         AskForUpdate();
         RefreshPages();
+    }
+
+    /// <summary>Without a connection the player still sees which saves there are, but not who is hosting them now.</summary>
+    ClientState WithLastKnown(ClientState state) => state.HasSnapshot || lastKnown is null ? state : state with
+    {
+        Groups = lastKnown.Groups,
+        Worlds = state.Worlds.AddRange(lastKnown.Worlds.Where(w => !state.Worlds.ContainsKey(w.Id))
+            .Select(w => KeyValuePair.Create(w.Id, new WorldStatus(w.Id, w.GroupId, null, Phase.Idle, false)))),
+    };
+
+    public World? LastKnownWorld(Guid id) => lastKnown?.Worlds.Find(w => w.Id == id);
+
+    void Remember(CrewClient client)
+    {
+        // Who is hosting changes all the time and would be wrong later anyway.
+        var now = new Snapshot(client.State.Groups, [.. client.State.Worlds.Values.Select(w => w.World).OfType<World>().Select(w => w with { Hosting = null }).OrderBy(w => w.Id)]);
+        if (lastKnown is not null && lastKnown.Groups.SequenceEqual(now.Groups) && lastKnown.Worlds.SequenceEqual(now.Worlds)) return;
+        lastKnown = now;
+        parts.Folder.For(client.Api.Server, Player).LastKnown = now;
     }
 
     void RefreshPages()

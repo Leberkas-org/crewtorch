@@ -64,6 +64,7 @@ public sealed class FaceTests
         { "two versions", "There are two versions", Act.Decide, true, Act.None },
         { "another save", "Your decision is needed", Act.Decide, true, Act.None },
         { "first moment", "Checking", Act.None, true, Act.None },
+        { "started offline", "Waiting for the server", Act.Host, false, Act.None },
     };
 
     static Face Named(string state) => state switch
@@ -99,6 +100,7 @@ public sealed class FaceTests
         "damaged notes" => Of(Idle() with { Phase = Phase.Problem, Message = new("Damaged.") }),
         "two versions" => Of(Idle() with { Phase = Phase.NeedsDecision, Question = Question.PushOrPull }),
         "another save" => Of(Mine(Phase.NeedsDecision) with { Question = Question.IsItTheSharedWorld }),
+        "started offline" => Of(Idle() with { World = null }, isOnline: false),
         "first moment" => Of(Idle() with { World = null }),
         _ => throw new ArgumentOutOfRangeException(nameof(state), state, null),
     };

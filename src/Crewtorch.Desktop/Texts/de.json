@@ -78,6 +78,8 @@
   "oldApp": "Diese Version von Crewtorch kennt das Spiel noch nicht",
   "oldAppText": "Aktualisiere Crewtorch, um diesen Spielstand zu hosten.",
   "loadingState": "Wird geprüft",
+  "unknownState": "Warten auf den Server",
+  "unknownStateText": "Sobald eine Verbindung besteht, siehst du, wer hostet.",
   "joinTitle": "Komm zu deiner Crew",
   "joinText": "Füge deinen Einladungslink ein oder die Adresse eures Servers.",
   "joinLabel": "Einladungslink oder Serveradresse",

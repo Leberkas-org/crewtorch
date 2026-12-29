@@ -34,7 +34,8 @@ public sealed class WorldModel : PageModel
     /// <summary>The page of this save.</summary>
     public ActModel Open { get; }
 
-    public World? World => Status.World;
+    /// <summary>Without a connection it is what the server showed last.</summary>
+    public World? World => Status.World ?? app.LastKnownWorld(Id);
     public Game? Game => World is { } world ? app.Games.FirstOrDefault(g => g.Id == world.Game) : null;
     public string GameName => Game?.Name ?? World?.Game ?? "";
     public string Name => World?.Name ?? app.Texts["aSave"];
@@ -66,7 +67,7 @@ public sealed class WorldModel : PageModel
         var hosting = World?.Hosting;
         var hasPlayed = Status.IsMine && hosting is not null && World!.Head.CreatedAt > hosting.StartedAt;
         var face = Face.Of(Status, app.Player, Group?.Members.Exists(m => m.IsAdmin && m.Player.SteamId == app.PlayerText) == true,
-            app.State.IsOnline, Game is not null, hasPlayed, app.Texts, app.Now);
+            app.State.IsOnline, Game is not null || World is null, hasPlayed, app.Texts, app.Now);
         var host = hosting?.Host.SteamId;
         ImmutableList<Mate> crew = [.. (Group?.Members ?? []).Select(m => Face.NameOf(m.Player) is var name
             ? new Mate(char.ConvertFromUtf32(char.ConvertToUtf32(name.PadRight(2), 0)).ToUpperInvariant(), name, m.Player.SteamId == host, hosting?.Activity == HostActivity.Offline) : null!)];

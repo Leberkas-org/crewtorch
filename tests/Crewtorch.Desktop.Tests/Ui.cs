@@ -102,13 +102,13 @@ sealed class TestApp : IAsyncDisposable
         return app;
     }
 
-    public void Begin(string? language = null)
+    public void Begin(string? language = null, bool isOffline = false)
     {
         folder = new(On.Data);
         if (language is not null) folder.Settings = folder.Settings with { Language = language };
         HasEnded = false;
         Model = new(new(folder, Pc, Updates, [On.Game], On.Clock, a => Avalonia.Threading.Dispatcher.UIThread.Post(a),
-            (server, token) => { On.Renew(); return new(server, token, On.Cable); },
+            (server, token) => { On.Renew(); if (isOffline) On.Cable.Unplug(); return new(server, token, On.Cable); },
             (api, player) => new(folder, api, player, On.Clock, _ => On.Play, id => id == On.Game.Id ? On.Game : null, new(step => On.OnFileStep?.Invoke(step)), On.Connect, TimeSpan.FromSeconds(1) / TestPc.Speed)));
         Model.Tell += Toasts.Add;
         Model.Ended += () => HasEnded = true;

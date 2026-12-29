@@ -25,7 +25,8 @@ public sealed record Face(string Title, string Text, Act Main = Act.None, bool I
 
         if (status.IsMine || status.HasUnsentSave || status.Phase is not (Phase.Idle or Phase.Problem)) return OfMyPc(status, isOnline, hasPlayed, message, t, now);
 
-        if (status.World is not { } world) return new(t["loadingState"], message ?? "");
+        if (status.World is not { } world)
+            return isOnline ? new(t["loadingState"], message ?? "") : new(t["unknownState"], message ?? t["unknownStateText"], Act.Host, false, t["offline"]);
         // A finished takeover or an old copy in the game folder matters more than the usual advice.
         return world.Hosting is { } hosting ? OfHost(hosting, me, isMeAdmin, isOnline, message, t, now)
             : new(status.Phase == Phase.Problem ? t["failed"] : t["free"], message ?? t["freeText"], Act.Host, isOnline, isOnline ? null : t["offline"]);

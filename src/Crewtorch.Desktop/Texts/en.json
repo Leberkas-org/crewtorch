@@ -78,6 +78,8 @@
   "oldApp": "This version of Crewtorch does not know the game yet",
   "oldAppText": "Update Crewtorch to host this save.",
   "loadingState": "Checking",
+  "unknownState": "Waiting for the server",
+  "unknownStateText": "Who is hosting is shown as soon as there is a connection.",
   "joinTitle": "Join your crew",
   "joinText": "Paste the invite link you got, or the address of your server.",
   "joinLabel": "Invite link or server address",
