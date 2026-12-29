@@ -20,5 +20,5 @@
 
 ## 4. Proof
 
-- [ ] 4.1 Run 100 random handovers with a fake folder game; verify every finished save is accounted for
+- [x] 4.1 Run 100 random handovers with a fake folder game; verify every finished save is accounted for
 - [ ] 4.2 Owner and a friend pass a copy of a real save back and forth twice; verify progress and characters
