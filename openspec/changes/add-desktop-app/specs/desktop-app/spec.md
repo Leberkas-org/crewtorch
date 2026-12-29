@@ -33,7 +33,25 @@ The system SHALL offer for each world the one action that makes sense now, such 
 
 #### Scenario: World is busy
 - **WHEN** somebody else is hosting and playing
-- **THEN** Host is not available and the reason is visible
+- **THEN** Host is not available, the reason is visible, and the player can start the game to join
+
+### Requirement: Starting the game
+The system SHALL offer to start the game through Steam when a world is ready to play or a friend is hosting, and MUST NOT start it without a click.
+
+#### Scenario: World is ready
+- **WHEN** the shared world was placed and the player clicks the start button
+- **THEN** Steam starts the game and the app says which entry to load
+
+#### Scenario: Not installed
+- **WHEN** the game is not installed
+- **THEN** the app offers to open its page in Steam instead
+
+### Requirement: Game icons
+The system SHALL show the icon of each game from the player's own Steam files, and the first letter of its name when there is none.
+
+#### Scenario: Steam has no icon
+- **WHEN** Steam's files contain no icon for the game
+- **THEN** the first letter of its name is shown
 
 ### Requirement: Question after the game closes
 The system SHALL ask whether to hand the world back when the game closes, and MUST NOT hand it back without an answer.

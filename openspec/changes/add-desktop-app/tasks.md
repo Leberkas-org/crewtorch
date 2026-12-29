@@ -22,6 +22,7 @@
 - [ ] 4.1 Test-first: overview with live status and the main action for every state; verify a table-driven test covers all states
 - [ ] 4.2 Test-first: add a world from a found save; verify the original save is unchanged
 - [ ] 4.3 Test-first: progress, errors and offline display; verify with `dotnet test tests/Crewtorch.Desktop.Tests`
+- [ ] 4.4 Test-first: game icons from Steam's files and starting the game through Steam, or its Steam page when it is not installed; verify a game never starts without a click
 
 ## 5. Decisions and history
 

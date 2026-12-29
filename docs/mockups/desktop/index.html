@@ -44,6 +44,7 @@ main>h1,.top h1{font-size:30px}
 .world h2{font-size:21px}.world h2 button{border:0;background:none;padding:0;font:inherit}.world h2 button:hover{text-decoration:underline;text-underline-offset:4px}
 .world .do{grid-row:1/4;grid-column:2;text-align:right;max-width:230px}.do p{font-size:13px;margin-top:6px}
 .game{display:flex;justify-content:space-between;align-items:baseline;margin:26px 0 8px;font:600 16px var(--head)}.game small{font:13px var(--text);color:var(--steel)}
+.game span{display:flex;align-items:center;gap:10px}.icon{position:relative;display:inline-grid;place-items:center;width:28px;height:28px;border-radius:5px;overflow:hidden;background:var(--deep);color:var(--bone);font:600 14px var(--head);flex:none}.icon img{position:absolute;inset:0;width:100%;height:100%}
 .crew{display:flex;gap:6px;padding-top:21px}
 .mate{position:relative;width:34px;height:34px;border-radius:50%;background:var(--bone);border:1.5px solid var(--line);display:grid;place-items:center;font:600 14px var(--head)}
 .mate.holds{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -90,7 +91,7 @@ const T={
  back:['Back to all saves','Zurück zu allen Spielständen'],history:['History','Verlauf'],rename:['Rename','Umbenennen'],
  host:['Host','Hosten'],handBack:['Stop hosting','Hosten beenden'],takeOver:['Take over','Übernehmen'],decide:['Decide now','Jetzt entscheiden'],cancel:['Cancel','Abbrechen'],close:['Close','Schließen'],startGame:['Start Dirt Town','Dirt Town starten'],
  sFree:['Nobody is hosting','Niemand hostet'],dFree:['Host, and your friends can join you in the game as usual.','Hoste, dann können deine Freunde wie gewohnt im Spiel beitreten.'],
- sPlaying:['Ben is playing, 3 players','Ben spielt, 3 Spieler'],dPlaying:['Last save 4 minutes ago. Join Ben in the game.','Letzter Spielstand vor 4 Minuten. Tritt Ben im Spiel bei.'],whyPlaying:['Ben is hosting','Ben hostet gerade'],
+ sPlaying:['Ben is playing, 3 players','Ben spielt, 3 Spieler'],dPlaying:['Last save 4 minutes ago. Join Ben in the game.','Letzter Spielstand vor 4 Minuten. Tritt Ben im Spiel bei.'],whyPlaying:['Ben is hosting, join in the game','Ben hostet, tritt im Spiel bei'],qJoin:['Dirt Town starts through Steam','Dirt Town startet über Steam'],qJoinP:['When the game is open, join Ben there.','Wenn das Spiel offen ist, tritt Ben dort bei.'],
  sGone:['Ben is hosting but offline','Ben hostet, ist aber offline'],dGone:['Last heard from 25 minutes ago. Wait for Ben, or take over.','Letztes Lebenszeichen vor 25 Minuten. Warte auf Ben oder übernimm.'],
  sDown:['Downloading','Wird heruntergeladen'],dDown:['18 of 30 MB. It appears in the game when it is complete.','18 von 30 MB. Der Spielstand erscheint im Spiel, sobald er vollständig ist.'],
  sReady:['Ready to play','Bereit zum Spielen'],dReady:['In Dirt Town, load the second Valley entry, saved today 21:40.','Lade in Dirt Town den zweiten Valley-Eintrag, gespeichert heute 21:40.'],
@@ -135,7 +136,7 @@ const T={
  qUpd:['Version 1.1.0 is ready','Version 1.1.0 ist bereit'],qUpdP:['Crewtorch restarts, which takes a few seconds. You are not hosting right now.','Crewtorch startet neu, das dauert ein paar Sekunden. Du hostest gerade nicht.'],restart:['Restart now','Jetzt neu starten'],next:['At the next start','Beim nächsten Start'],
 };
 const states={ // who holds the torch, action, reason why not, progress
- free:{s:'Free'},playing:{s:'Playing',h:'B',no:['host','whyPlaying']},gone:{s:'Gone',h:'B',gone:1,a:['takeOver','qTake']},
+ free:{s:'Free'},playing:{s:'Playing',h:'B',a:['startGame','join'],note:'whyPlaying'},gone:{s:'Gone',h:'B',gone:1,a:['takeOver','qTake']},
  down:{s:'Down',h:'A',p:60,a:['cancel']},ready:{s:'Ready',h:'A',a:['startGame'],b:['handBack','qBack']},mine:{s:'Mine',h:'A',no:['handBack','whyMine']},
  up:{s:'Up',h:'A',p:75,no:['handBack','sUp']},wait:{s:'Wait',h:'A',a:['handBack','qBack'],b:['startGame']},off:{s:'Off',h:'A',off:1,no:['handBack','offline']},
  two:{s:'Two',a:['decide','qTwo']},twoBusy:{s:'Two',h:'C',a:['decide','qTwoBusy']},fail:{s:'Fail',h:'A',no:['handBack','sFail']}};
@@ -145,10 +146,13 @@ let lang=/^de/.test(navigator.language)?1:0,screen='overview',state='free';
 const t=(k,...a)=>(T[k]||[k,k])[lang].replace(/\{(\d)\}/g,(_,i)=>a[i]);
 const btn=(k,go,c='')=>`<button class="btn ${c}" ${go?`data-go="${go}"`:''}>${t(k)}</button>`;
 const line=(h,gone,big)=>`<div class="crew ${big?'big':''}">${crew.map(([i,n])=>`<span class="mate ${i==h?'holds':''} ${i==h&&gone?'gone':''}" title="${n}${i==h?', host':''}">${i==h?torch:''}${i}</span>`).join('')}</div>`;
-const action=(s,main='main')=>s.no?`<button class="btn" disabled>${t(s.no[0])}</button>`:s.a?btn(s.a[0],s.a[1]?'q:'+s.a[1]:s.a[0]=='host'?'s:down':s.a[0]=='cancel'?'s:free':s.a[0]=='startGame'?'s:mine':'',main):'';
+const action=(s,main='main')=>s.a?.[1]=='join'?btn('startGame','q:qJoin',main):s.no?`<button class="btn" disabled>${t(s.no[0])}</button>`:s.a?btn(s.a[0],s.a[1]?'q:'+s.a[1]:s.a[0]=='host'?'s:down':s.a[0]=='cancel'?'s:free':s.a[0]=='startGame'?'s:mine':'',main):'';
 const row=(name,s,when)=>`<div class="world"><h2><button data-go="world">${name}</button></h2><p>${t('s'+s.s)}</p>${line(s.h,s.gone)}
- <div class="do">${action(s)}<p class="muted">${s.no?t(s.no[1]):when}</p></div></div>`;
-const game=(name,note)=>`<div class="game"><span>${name}</span><small>${note}</small></div>`;
+ <div class="do">${action(s)}<p class="muted">${s.no?t(s.no[1]):s.note?t(s.note):when}</p></div></div>`;
+// The app reads the icon from Steam's own files on the PC. Without Steam the first letter is shown.
+const icons={'Dirt Town':'5275590/7ef4f0905efea97c102038cc73274b8903b80f73','Schedule I':'3164500/3d9f9ed56cb6e1ba995883207290c39674e9c411'};
+const icon=name=>`<i class="icon" style="font-style:normal" aria-hidden="true">${name[0]}${icons[name]?`<img alt="" src="file:///C:/Program Files (x86)/Steam/appcache/librarycache/${icons[name]}.jpg" onerror="this.remove()">`:''}</i>`;
+const game=(name,note)=>`<div class="game"><span>${icon(name)}${name}</span><small>${note}</small></div>`;
 states.oldApp={s:'OldApp',a:['update','qUpd']};
 const versions=[['today','Anna','5 h 44','current'],['yesterday','Ben','4 h 10','pinned'],['28.12. 20:02','Cleo','4 h 02','side'],['26.12. 22:47','Dario','2 h 31','']];
 const pages={
@@ -157,9 +161,9 @@ const pages={
   ${game(t('second'),t('installed'))}${row('Hyland Point',states.free,t('lastPlayed','Dario','28.12. 20:02'))}
   ${game(t('third'),'')}${row('Base camp',states.oldApp,t('lastPlayed','Ben','26.12. 22:47'))}`,
  empty:()=>`<h1>${t('emptyT')}</h1><p style="margin:10px 0 20px">${t('emptyP')}</p>${btn('addWorld','add','main')}`,
- world:()=>{const s=states[state];return `<button class="link" data-go="overview">${t('back')}</button><div class="top"><h1>Our valley</h1><button class="link">${t('rename')}</button></div><p class="muted">Dirt Town, Valley</p>
+ world:()=>{const s=states[state];return `<button class="link" data-go="overview">${t('back')}</button><div class="top"><h1>Our valley</h1><button class="link">${t('rename')}</button></div><p class="muted row" style="gap:8px">${icon('Dirt Town')}Dirt Town, Valley</p>
   ${line(s.h,s.gone,1)}<div class="status"><strong>${t('s'+s.s)}</strong>${t('d'+s.s)}${s.p?`<div class="bar" role="progressbar" aria-valuenow="${s.p}"><i style="width:${s.p}%"></i></div>`:''}</div>
-  <div class="row">${action(s)}${s.b?btn(s.b[0],s.b[1]?'q:'+s.b[1]:'s:mine'):''}${s.no?`<span class="muted">${t(s.no[1])}</span>`:''}</div>
+  <div class="row">${action(s)}${s.b?btn(s.b[0],s.b[1]?'q:'+s.b[1]:'s:mine'):''}${s.no||s.note?`<span class="muted">${t(s.no?s.no[1]:s.note)}</span>`:''}</div>
   <section><h2>${t('history')}</h2><p class="muted">${t('histP')}</p><table><tr><th>${t('when')}<th>${t('who')}<th>${t('played')}<th><th></tr>${versions.map((v,i)=>`<tr><td>${t(v[0])}<td>${v[1]}<td>${v[2]} min<td>${v[3]?t(v[3]):''}<td>${i?`<button class="link" data-go="q:qRes">${t('restore')}</button>`:''}<button class="link">${t(v[3]=='pinned'?'unpin':'pin')}</button>${i?`<button class="link" data-go="q:qDel">${t('del')}</button>`:''}`).join('')}</table></section>`},
  members:()=>`<div class="top"><h1>${t('members')}</h1>${btn('invite')}</div><p class="muted">${t('storage')}. ${t('inviteP')}</p><section><h2>Friday crew</h2><table>${crew.map(([i,n],k)=>`<tr><td>${n}${k?'':` (${t('you')})`}<td>${t(k?'member':'admin')}<td>${k?`<button class="link">${t('makeAdmin')}</button><button class="link">${t('remove')}</button>`:`<button class="link">${t('leave')}</button>`}`).join('')}</table></section>
   <div class="field"><label for="sid">${t('bySteam')}</label><div class="row"><input id="sid" placeholder="7656119…" style="flex:1">${btn('add')}</div></div>`,
@@ -178,6 +182,7 @@ const start={
  name:()=>`<h1>${t('nameT')}</h1><div class="field"><label for="nm">${t('nameL')}</label><input id="nm" value="Anna"></div><div>${btn('go','overview','main')}</div>`};
 const ask=(h,p,...b)=>()=>`<h2 id="qh">${t(h)}</h2>${p.map(x=>`<p>${t(x)}</p>`).join('')}<div class="row">${b.map(f=>f()).join('')}</div>`;
 const questions={
+ qJoin:ask('qJoin',['qJoinP'],()=>btn('close','x','main')),
  qBack:ask('qBack',['qBackP'],()=>btn('keep','x'),()=>btn('handBack','s:free','main')),
  qTake:ask('qTake',['qTakeP','qTakeP2'],()=>btn('waitBen','x'),()=>btn('takeOver','s:down','main')),
  qTwo:(busy)=>`<h2 id="qh">${t('qTwo')}</h2><p>${t('qTwoP')}</p><div class="two"><div><h3>${t('mineV')}</h3>${t('today')}<span>${t('p1')}</span><small>28 MB</small>${busy?`<button class="btn" disabled>${t('useMine')}</button><small>${t('busyCleo')}</small>`:btn('useMine','s:free')}</div><div><h3>${t('cleoV')}</h3>${lang?'heute 22:05':'today 22:05'}<span>${t('p2')}</span><small>29 MB</small>${btn('useCleo','s:free')}</div></div><div class="row"><button class="link" data-go="x">${t('later')}</button></div>`,
