@@ -1,0 +1,100 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Crewtorch.Games.DirtTown;
+
+/// <summary>
+/// A save starts with DIGSAVEG, the format version (u32), the ground stamp (8 bytes), the path of the site as a u32
+/// length and text, and the tick (u32). The numbers are little endian.
+/// </summary>
+public sealed partial class DirtTownRules : IGameRules
+{
+    const int LongestSitePath = 512;
+
+    public SaveInfo? Read(Stream save)
+    {
+        Span<byte> start = stackalloc byte[24];
+        if (save.ReadAtLeast(start, start.Length, throwOnEndOfStream: false) < start.Length || !start.StartsWith("DIGSAVEG"u8)) return null;
+        var length = BinaryPrimitives.ReadUInt32LittleEndian(start[20..]);
+        if (length is 0 or > LongestSitePath) return null;
+
+        Span<byte> rest = stackalloc byte[(int)length + 5];
+        // One byte more than the tick, because nothing after the header means that the file was cut off.
+        if (save.ReadAtLeast(rest, rest.Length, throwOnEndOfStream: false) < rest.Length) return null;
+        var path = Encoding.UTF8.GetString(rest[..(int)length]);
+        if (SitePath().Match(path) is not { Success: true } site) return null;
+        var name = site.Groups["name"].Value;
+        return new(name, Title(name), Convert.ToHexStringLower(start[12..20]), BinaryPrimitives.ReadUInt32LittleEndian(rest[(int)length..]));
+    }
+
+    public string SharedFileName(SaveInfo info) => info.Kind + ".save";
+
+    public bool IsSaveFileName(string fileName) => SlotName().IsMatch(fileName);
+
+    public string FreeSlot(SaveInfo info, IReadOnlyCollection<string> existingFileNames)
+    {
+        for (var slot = 1; ; slot++)
+        {
+            var name = slot == 1 ? $"{info.Kind}.save" : $"{info.Kind}.{slot.ToString(CultureInfo.InvariantCulture)}.save";
+            if (!existingFileNames.Contains(name, StringComparer.OrdinalIgnoreCase)) return name;
+        }
+    }
+
+    public bool IsSameWorld(SaveInfo known, SaveInfo now) =>
+        now.Kind == known.Kind && now.Mark == known.Mark && now.Progress >= known.Progress;
+
+    public string HowToLoad(string fileName, SaveInfo info, DateTimeOffset savedAt)
+    {
+        var slot = SlotName().Match(fileName).Groups["slot"].Value;
+        var entry = slot.Length == 0 ? $"the first {info.Title} entry" : $"{info.Title} entry number {slot}";
+        return $"Load {entry}, saved {savedAt.ToLocalTime():g} ({fileName}).";
+    }
+
+    public IGameLog CreateLog() => new DirtTownLog();
+
+    static string Title(string site) =>
+        string.Join(' ', site.Split('_', StringSplitOptions.RemoveEmptyEntries).Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
+
+    [GeneratedRegex(@"(?:\A|[/\\])(?<name>[a-z0-9][a-z0-9_\-]{0,99})\.toml\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SitePath();
+
+    [GeneratedRegex(@"\A(?<name>[a-z0-9][a-z0-9_\-]{0,99})(?:\.(?<slot>[2-9]|[1-9][0-9]{1,3}))?\.save\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SlotName();
+}
+
+/// <summary>Knows the few lines about hosting, joining and saving.</summary>
+public sealed partial class DirtTownLog : IGameLog
+{
+    readonly HashSet<string> guests = [];
+
+    public LiveDetails Details { get; private set; } = LiveDetails.None;
+
+    public bool Read(string line, DateTimeOffset now)
+    {
+        if (line.StartsWith("save: wrote ", StringComparison.Ordinal))
+        {
+            Details = Details with { LastSaveAt = now };
+            return true;
+        }
+        if (line.StartsWith("net: hosting on ", StringComparison.Ordinal)) Show(hosting: true);
+        else if (line.StartsWith("net: left the session", StringComparison.Ordinal) || line.StartsWith("exit: ", StringComparison.Ordinal)) Show(hosting: false);
+        else if (Guest().Match(line) is { Success: true } guest)
+        {
+            if (guest.Groups["what"].Value == "joined") guests.Add(guest.Groups["id"].Value);
+            else guests.Remove(guest.Groups["id"].Value);
+            if (Details.IsHosting) Details = Details with { Players = guests.Count + 1 };
+        }
+        return false;
+    }
+
+    void Show(bool hosting)
+    {
+        guests.Clear();
+        Details = Details with { IsHosting = hosting, Players = hosting ? 1 : null };
+    }
+
+    [GeneratedRegex(@"\Anet: player (?<id>[0-9]+) (?<what>joined|left|leaves)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Guest();
+}

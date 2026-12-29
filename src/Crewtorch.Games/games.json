@@ -1,0 +1,11 @@
+[
+  {
+    "id": "dirt-town",
+    "name": "Dirt Town",
+    "steamAppId": 5275590,
+    "processName": "dirttown",
+    "saveFolder": "%APPDATA%/Dirt Town/{steamAccountId}/saves",
+    "logFile": "%APPDATA%/Dirt Town/dirttown.log",
+    "rules": "dirt-town"
+  }
+]

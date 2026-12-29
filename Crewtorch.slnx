@@ -1,11 +1,13 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Crewtorch.Core/Crewtorch.Core.csproj" />
+    <Project Path="src/Crewtorch.Games/Crewtorch.Games.csproj" />
     <Project Path="src/Crewtorch.Protocol/Crewtorch.Protocol.csproj" />
     <Project Path="src/Crewtorch.Server/Crewtorch.Server.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Crewtorch.Core.Tests/Crewtorch.Core.Tests.csproj" />
+    <Project Path="tests/Crewtorch.Games.Tests/Crewtorch.Games.Tests.csproj" />
     <Project Path="tests/Crewtorch.Protocol.Tests/Crewtorch.Protocol.Tests.csproj" />
     <Project Path="tests/Crewtorch.Server.Tests/Crewtorch.Server.Tests.csproj" />
   </Folder>

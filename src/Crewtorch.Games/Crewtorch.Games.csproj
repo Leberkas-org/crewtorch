@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Crewtorch.Core/Crewtorch.Core.csproj" />
+    <EmbeddedResource Include="games.json" LogicalName="games.json" />
+  </ItemGroup>
+</Project>
