@@ -31,7 +31,7 @@ What matters most, in this order:
 ## Non-goals (first version)
 
 - A public server run by us. Groups are built in so that this stays possible.
-- A second game. It comes right after, to prove the core is general.
+- A second game. It comes right after (Schedule I, before the desktop app), to prove the core is general.
 - Linux and Steam Deck. The code must not block them.
 - Game definitions made by the community.
 - Installing or syncing mods.
