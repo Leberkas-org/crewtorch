@@ -52,7 +52,8 @@ sealed class ServerActor : ReceiveActor, IWithTimers
             hasSnapshot = true;
             worlds.Clear();
             foreach (var world in m.Worlds) worlds[world.Id] = world;
-            Publish(state with { Groups = m.Groups, HasSnapshot = true });
+            // The actors answer a moment later. Until then nobody should see a world without its state.
+            Publish(state with { Groups = m.Groups, HasSnapshot = true, Worlds = state.Worlds.ToImmutableDictionary(w => w.Key, w => w.Value with { World = worlds.GetValueOrDefault(w.Key) }) });
             foreach (var id in worlds.Keys.Union(actors.Keys).ToList()) Update(id);
         });
         Receive<WorldChanged>(m => { worlds[m.World.Id] = m.World; Update(m.World.Id); });
@@ -75,6 +76,7 @@ sealed class ServerActor : ReceiveActor, IWithTimers
         Receive<LiveMessage>(_ => { });
         Receive<WorldStatus>(status =>
         {
+            if (status.World is null) status = status with { World = worlds.GetValueOrDefault(status.WorldId) };
             if (!status.IsMine) newer.Remove(status.WorldId);
             else if (status.Message is null && newer.TryGetValue(status.WorldId, out var m)) status = status with { Message = Newer(m) };
             var isGone = !worlds.ContainsKey(status.WorldId) && hasSnapshot && status.Phase == Phase.Idle && status.Message is null;

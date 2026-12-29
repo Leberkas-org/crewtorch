@@ -36,6 +36,21 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
     }
 
     [Fact]
+    public async Task Known_world_is_never_shown_without_its_state_once_connected()
+    {
+        await anna.Host(world);
+        for (var i = 0; i < 5; i++)
+        {
+            await anna.StopApp();
+            anna.StartApp();
+            var wrong = 0;
+            anna.Client.Changed += s => { if (s.HasSnapshot && s.Worlds.GetValueOrDefault(world) is { World: null }) Interlocked.Increment(ref wrong); };
+            await Online();
+            Assert.Equal(0, wrong);
+        }
+    }
+
+    [Fact]
     public async Task Hand_back_works_although_placing_fails()
     {
         anna.OnFileStep = s => { if (s == "copied into the game folder") throw new UnauthorizedAccessException("Denied."); };
