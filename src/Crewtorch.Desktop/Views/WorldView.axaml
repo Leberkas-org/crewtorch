@@ -2,8 +2,8 @@
              xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
              x:Class="Crewtorch.Desktop.Views.WorldView" x:DataType="m:WorldPageModel">
   <StackPanel>
-    <ContentControl Classes="links" Content="{Binding Back}" HorizontalAlignment="Left" />
-    <DockPanel IsVisible="{Binding !IsRenaming}"><ContentControl DockPanel.Dock="Right" Classes="links" VerticalAlignment="Center" Content="{Binding Rename}" /><TextBlock Classes="h1" Text="{Binding World.Name}" /></DockPanel>
+    <ContentControl Classes="links" Margin="-4,0" Content="{Binding Back}" HorizontalAlignment="Left" />
+    <DockPanel IsVisible="{Binding !IsRenaming}"><ContentControl DockPanel.Dock="Right" Classes="links" Margin="0,0,-4,0" VerticalAlignment="Center" Content="{Binding Rename}" /><TextBlock Classes="h1" Text="{Binding World.Name}" /></DockPanel>
     <StackPanel IsVisible="{Binding IsRenaming}" Orientation="Horizontal" Spacing="10">
       <TextBox Width="320" Text="{Binding NewName}" MaxLength="100" AutomationProperties.Name="{c:T nameForCrew}" /><ContentControl Content="{Binding SaveName}" /><ContentControl Content="{Binding CancelName}" />
     </StackPanel>

@@ -278,6 +278,11 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         await app.Until(() => Row("Ben").Role == "Admin", "Ben is an admin");
         await Do("Cleo", "Remove");
         Assert.Equal("Remove Cleo from the crew?", app.Model.Question!.Title);
+        await Task.Delay(100);
+        app.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); // Closes the question and removes nobody.
+        await app.Until(() => !app.Model.HasQuestion, "closed");
+        Assert.Equal(4, crew.Members.Count);
+        await Do("Cleo", "Remove");
         await app.Click("Cancel");
         Assert.Equal(4, crew.Members.Count);
         await Do("Cleo", "Remove");

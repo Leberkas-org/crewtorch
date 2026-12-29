@@ -60,7 +60,8 @@ public sealed partial class MainWindow : Window
         Dispatcher.UIThread.Post(() =>
         {
             if (asked is null) (before as Control)?.Focus();
-            else QuestionActs.GetVisualDescendants().OfType<Button>().LastOrDefault(b => b.IsEffectivelyEnabled)?.Focus(NavigationMethod.Tab);
+            // Enter must never do something that cannot be undone.
+            else QuestionActs.GetVisualDescendants().OfType<Button>().LastOrDefault(b => b.IsEffectivelyEnabled && b.DataContext is not ActModel { IsDanger: true })?.Focus(NavigationMethod.Tab);
         }, DispatcherPriority.Background);
     }
 }
