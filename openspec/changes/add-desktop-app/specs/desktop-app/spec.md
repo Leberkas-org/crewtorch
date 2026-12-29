@@ -20,6 +20,14 @@ The system SHALL show each world with its game, last player, last save time and 
 - **WHEN** a friend is hosting with three players
 - **THEN** the world shows the friend's name, the player count and the last save time
 
+#### Scenario: Several games
+- **WHEN** the crew shares worlds of more than one game
+- **THEN** the worlds are listed under the name of their game
+
+#### Scenario: Game is not known yet
+- **WHEN** a friend shares a world of a game this app version does not support
+- **THEN** the world is shown and the player is told to update the app
+
 ### Requirement: One main action
 The system SHALL offer for each world the one action that makes sense now, such as Host, Hand back or Take over, and say why when none is possible.
 

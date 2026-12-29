@@ -43,6 +43,7 @@ main>h1,.top h1{font-size:30px}
 .world:last-of-type{border-bottom:1.5px solid var(--line)}
 .world h2{font-size:21px}.world h2 button{border:0;background:none;padding:0;font:inherit}.world h2 button:hover{text-decoration:underline;text-underline-offset:4px}
 .world .do{grid-row:1/4;grid-column:2;text-align:right;max-width:230px}.do p{font-size:13px;margin-top:6px}
+.game{display:flex;justify-content:space-between;align-items:baseline;margin:26px 0 8px;font:600 16px var(--head)}.game small{font:13px var(--text);color:var(--steel)}
 .crew{display:flex;gap:6px;padding-top:21px}
 .mate{position:relative;width:34px;height:34px;border-radius:50%;background:var(--bone);border:1.5px solid var(--line);display:grid;place-items:center;font:600 14px var(--head)}
 .mate.holds{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -84,7 +85,8 @@ const logo=`<svg viewBox="0 0 100 100" aria-hidden="true"><mask id="m"><rect wid
 // Every text: English, German.
 const T={
  worlds:['Worlds','Welten'],members:['Members','Mitglieder'],settings:['Settings','Einstellungen'],connected:['Connected','Verbunden'],offline:['Offline, trying again','Offline, neuer Versuch läuft'],
- addWorld:['Share a world','Welt teilen'],lastPlayed:['Last played by {0}, {1}','Zuletzt gespielt von {0}, {1}'],today:['today 21:40','heute 21:40'],yesterday:['yesterday 23:15','gestern 23:15'],
+ addWorld:['Share a world','Welt teilen'],game:['Game','Spiel'],second:['Second game (example)','Zweites Spiel (Beispiel)'],third:['Newer game (example)','Neueres Spiel (Beispiel)'],installed:['installed','installiert'],notFound:['not found on this PC','auf diesem PC nicht gefunden'],sOldApp:['This version of Crewtorch does not know the game yet','Diese Version von Crewtorch kennt das Spiel noch nicht'],update:['Update Crewtorch','Crewtorch aktualisieren'],
+ lastPlayed:['Last played by {0}, {1}','Zuletzt gespielt von {0}, {1}'],today:['today 21:40','heute 21:40'],yesterday:['yesterday 23:15','gestern 23:15'],
  back:['Back to all worlds','Zurück zu allen Welten'],history:['History','Verlauf'],rename:['Rename','Umbenennen'],
  host:['Host','Hosten'],handBack:['Hand back','Zurückgeben'],takeOver:['Take over','Übernehmen'],decide:['Decide now','Jetzt entscheiden'],cancel:['Cancel','Abbrechen'],close:['Close','Schließen'],startGame:['Start Dirt Town','Dirt Town starten'],
  sFree:['Nobody is hosting','Niemand hostet'],dFree:['Host it, and your friends can join you in the game as usual.','Hoste sie, dann können deine Freunde wie gewohnt im Spiel beitreten.'],
@@ -146,10 +148,14 @@ const line=(h,gone,big)=>`<div class="crew ${big?'big':''}">${crew.map(([i,n])=>
 const action=(s,main='main')=>s.no?`<button class="btn" disabled>${t(s.no[0])}</button>`:s.a?btn(s.a[0],s.a[1]?'q:'+s.a[1]:s.a[0]=='host'?'s:down':s.a[0]=='cancel'?'s:free':s.a[0]=='startGame'?'s:mine':'',main):'';
 const row=(name,s,when)=>`<div class="world"><h2><button data-go="world">${name}</button></h2><p>${t('s'+s.s)}</p>${line(s.h,s.gone)}
  <div class="do">${action(s)}<p class="muted">${s.no?t(s.no[1]):when}</p></div></div>`;
+const game=(name,note)=>`<div class="game"><span>${name}</span><small>${note}</small></div>`;
+states.oldApp={s:'OldApp',a:['update','qUpd']};
 const versions=[['today','Anna','5 h 44','current'],['yesterday','Ben','4 h 10','pinned'],['28.12. 20:02','Cleo','4 h 02','side'],['26.12. 22:47','Dario','2 h 31','']];
 const pages={
- overview:()=>`<div class="top"><h1>${t('worlds')}</h1>${btn('addWorld','add')}</div><div style="height:16px"></div>
-  ${row('Our valley',states[state],t('lastPlayed','Anna',t('today')))}${row('Flower Hill',states.free,t('lastPlayed','Cleo',t('yesterday')))}`,
+ overview:()=>`<div class="top"><h1>${t('worlds')}</h1>${btn('addWorld','add')}</div>
+  ${game('Dirt Town',t('installed'))}${row('Our valley',states[state],t('lastPlayed','Anna',t('today')))}${row('Flower Hill',states.free,t('lastPlayed','Cleo',t('yesterday')))}
+  ${game(t('second'),t('installed'))}${row('Old harbour',states.free,t('lastPlayed','Dario','28.12. 20:02'))}
+  ${game(t('third'),'')}${row('Base camp',states.oldApp,t('lastPlayed','Ben','26.12. 22:47'))}`,
  empty:()=>`<h1>${t('emptyT')}</h1><p style="margin:10px 0 20px">${t('emptyP')}</p>${btn('addWorld','add','main')}`,
  world:()=>{const s=states[state];return `<button class="link" data-go="overview">${t('back')}</button><div class="top"><h1>Our valley</h1><button class="link">${t('rename')}</button></div><p class="muted">Dirt Town, Valley</p>
   ${line(s.h,s.gone,1)}<div class="status"><strong>${t('s'+s.s)}</strong>${t('d'+s.s)}${s.p?`<div class="bar" role="progressbar" aria-valuenow="${s.p}"><i style="width:${s.p}%"></i></div>`:''}</div>
@@ -157,7 +163,8 @@ const pages={
   <section><h2>${t('history')}</h2><p class="muted">${t('histP')}</p><table><tr><th>${t('when')}<th>${t('who')}<th>${t('played')}<th><th></tr>${versions.map((v,i)=>`<tr><td>${t(v[0])}<td>${v[1]}<td>${v[2]} min<td>${v[3]?t(v[3]):''}<td>${i?`<button class="link" data-go="q:qRes">${t('restore')}</button>`:''}<button class="link">${t(v[3]=='pinned'?'unpin':'pin')}</button>${i?`<button class="link" data-go="q:qDel">${t('del')}</button>`:''}`).join('')}</table></section>`},
  members:()=>`<div class="top"><h1>Diggers</h1>${btn('invite')}</div><p class="muted">${t('storage')}. ${t('inviteP')}</p><section><h2>${t('members')}</h2><table>${crew.map(([i,n],k)=>`<tr><td>${n}${k?'':` (${t('you')})`}<td>${t(k?'member':'admin')}<td>${k?`<button class="link">${t('makeAdmin')}</button><button class="link">${t('remove')}</button>`:`<button class="link">${t('leave')}</button>`}`).join('')}</table></section>
   <div class="field"><label for="sid">${t('bySteam')}</label><div class="row"><input id="sid" placeholder="7656119…" style="flex:1">${btn('add')}</div></div>`,
- add:()=>`<h1>${t('addWorld')}</h1><p style="margin:8px 0">${t('addP')}</p><table><tr><th><th>${t('site')}<th>${t('saved')}<th>${t('size')}</tr>${[['Valley','today','28 MB'],['Valley','yesterday','9 MB'],['Flower Hill','28.12. 20:02','4 MB']].map((s,i)=>`<tr><td><input type="radio" name="s" aria-label="${s[0]}" ${i?'':'checked'}><td>${s[0]}<td>${t(s[1])}<td>${s[2]}`).join('')}</table>
+ add:()=>`<h1>${t('addWorld')}</h1><p style="margin:8px 0">${t('addP')}</p>
+  <div class="field"><label for="gm">${t('game')}</label><select id="gm"><option>Dirt Town<option disabled>${t('second')}, ${t('notFound')}</select></div><table><tr><th><th>${t('site')}<th>${t('saved')}<th>${t('size')}</tr>${[['Valley','today','28 MB'],['Valley','yesterday','9 MB'],['Flower Hill','28.12. 20:02','4 MB']].map((s,i)=>`<tr><td><input type="radio" name="s" aria-label="${s[0]}" ${i?'':'checked'}><td>${s[0]}<td>${t(s[1])}<td>${s[2]}`).join('')}</table>
   <div class="field"><label for="wn">${t('nameW')}</label><input id="wn" value="Our valley"></div><div class="row">${btn('share','overview','main')}${btn('cancel','overview')}</div>`,
  settings:()=>`<h1>${t('settings')}</h1><div class="field"><label for="lg">${t('lang')}</label><select id="lg"><option ${lang?'':'selected'}>English<option ${lang?'selected':''}>Deutsch</select></div>
   <section><h2>${t('uploads')}</h2><label class="check"><input type="radio" name="u" checked>${t('upEach')}</label><label class="check"><input type="radio" name="u">${t('upEnd')}</label></section>
