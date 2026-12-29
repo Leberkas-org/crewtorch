@@ -2,5 +2,9 @@
   <ItemGroup>
     <ProjectReference Include="../Crewtorch.Core/Crewtorch.Core.csproj" />
     <EmbeddedResource Include="games.json" LogicalName="games.json" />
+    <InternalsVisibleTo Include="Crewtorch.Client.Tests" />
+    <InternalsVisibleTo Include="Crewtorch.Desktop.Tests" />
+    <InternalsVisibleTo Include="Crewtorch.Games.Tests" />
+    <InternalsVisibleTo Include="Crewtorch.Handovers" />
   </ItemGroup>
 </Project>

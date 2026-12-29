@@ -200,7 +200,7 @@ public sealed class CrewClient : IAsyncDisposable
         var copy = Path.Combine(Path.GetTempPath(), $"crewtorch-{Guid.NewGuid():N}.save");
         try
         {
-            if (SaveFiles.CopyUnchanged(save.Path, copy) is null || game.Read(copy) is not { } info)
+            if (GameSaves.Of(game, Player, new()).CopyUnchanged(save.Path, copy) is null || game.Read(copy) is not { } info)
                 throw new UnexpectedFileException(new(Say.SaveIsChanging));
             var entry = Transfers.Describe(copy, game.Rules.SharedFileName(info));
             await new Transfers(system.Materializer()).Upload(Api, group, copy, entry, progress, stop);

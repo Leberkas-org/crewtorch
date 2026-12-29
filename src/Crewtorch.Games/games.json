@@ -7,5 +7,14 @@
     "saveFolder": "%APPDATA%/Dirt Town/{steamAccountId}/saves",
     "logFile": "%APPDATA%/Dirt Town/dirttown.log",
     "rules": "dirt-town"
+  },
+  {
+    "id": "schedule-1",
+    "name": "Schedule I",
+    "steamAppId": 3164500,
+    "processName": "Schedule I",
+    "saveFolder": "%USERPROFILE%/AppData/LocalLow/TVGS/Schedule I/Saves/{steamId}",
+    "rules": "schedule-1",
+    "isPreview": true
   }
 ]

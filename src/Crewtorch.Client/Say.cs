@@ -22,6 +22,8 @@ public static class Say
         VersionGone = "The server no longer has this version.",
         FilesDoNotFit = "The files of this save do not fit the game. Nothing was placed.",
         NotASave = "This is not a valid save of the game. Nothing was placed.",
+        FolderDoesNotFit = "The folder {0} contains something that is not part of a save.",
+        NoFreeSlot = "{0} has no free slot for this save. Delete a save in the game that you no longer need.",
         WaitingForGameToSave = "Waiting until the game has finished saving.",
         DiskFull = "The disk is full. Nothing was changed.",
         FileProblem = "A file could not be used: {0}",

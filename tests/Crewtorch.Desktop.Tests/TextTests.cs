@@ -4,6 +4,7 @@ using Crewtorch.Client;
 using Crewtorch.Core;
 using Crewtorch.Desktop.Models;
 using Crewtorch.Games.DirtTown;
+using Crewtorch.Games.ScheduleOne;
 
 namespace Crewtorch.Desktop.Tests;
 
@@ -25,7 +26,7 @@ public sealed partial class TextTests
     [Fact]
     public void Every_sentence_of_the_client_and_the_games_is_translated()
     {
-        var sentences = new[] { typeof(Say), typeof(DirtTownSentences) }.SelectMany(t => t.GetFields(BindingFlags.Public | BindingFlags.Static)).Select(f => (string)f.GetValue(null)!).ToList();
+        var sentences = new[] { typeof(Say), typeof(DirtTownSentences), typeof(ScheduleOneSentences) }.SelectMany(t => t.GetFields(BindingFlags.Public | BindingFlags.Static)).Select(f => (string)f.GetValue(null)!).ToList();
         Assert.True(sentences.Count > 50);
         Assert.All(sentences, s => Assert.True(Texts.German.Knows(s), s));
         Assert.All(sentences, s => Assert.Equal(Values(s), Values(Texts.German.Say(new(s)))));

@@ -54,6 +54,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     readonly WorldParts parts;
     readonly string folder;
     readonly JsonFile<Notes> file;
+    readonly GameSaves saves;
     readonly CancellationTokenSource stopping = new();
     Notes notes;
     World? world;
@@ -69,6 +70,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     HostStatus? reported;
     (Guid LibraryVersion, Guid Head, bool IsLost)? history;
     WorldStatus? shown;
+    (Stamp? Stamp, string Hash, bool IsSame) lastBack = (null, "", false);
 
     public ITimerScheduler Timers { get; set; } = null!;
 
@@ -76,6 +78,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     {
         (notes, this.folder, this.parts) = (start, folder, parts);
         file = NotesIn(folder);
+        saves = GameSaves.Of(parts.Game, parts.Player, parts.Files);
         Receive<ServerSays>(OnServer);
         Receive<Ask>(m =>
         {
@@ -155,7 +158,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
 
     void Follow()
     {
-        follower = notes.Placed is { } placed ? new(InGame(placed.FileName), parts.Game.Rules, parts.Clock) : null;
+        follower = notes.Placed is { } placed ? new(InGame(placed.FileName), parts.Game.Rules, saves, parts.Clock) : null;
         isSettled = false;
     }
 
@@ -321,7 +324,16 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     bool IsBack(LibraryCopy old)
     {
         var path = InGame(old.FileName);
-        return Stamp.Of(path) is { } stamp && stamp.Size == Stamp.Of(LibraryFile)?.Size && parts.Game.Read(path) == old.Info;
+        try
+        {
+            if (saves.StampOf(path) is not { } stamp) return false;
+            if (stamp != lastBack.Stamp || old.Hash != lastBack.Hash) lastBack = (stamp, old.Hash, saves.Has(path, old.Hash));
+            return lastBack.IsSame;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or UnexpectedFileException)
+        {
+            return false; // Somebody is just writing it. It is not our save any more.
+        }
     }
 
     void Look()
@@ -401,7 +413,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
 
     NextStep Next() => Planner.Next(new(notes, world, isOnline && world is not null, isRemoved, process is not null, isSettled && !lookRuns,
         parts.UploadOnlyAtEnd(), parts.Watch.InstalledBuild, Now,
-        notes is { Step: FileStep.Placing, SlotName: { } slot } && File.Exists(InGame(slot)), Library));
+        notes is { Step: FileStep.Placing, SlotName: { } slot } && saves.Exists(InGame(slot)), Library));
 
     void Start(Func<CancellationToken, Task<StepDone>> work)
     {
@@ -432,7 +444,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                 {
                     var version = (await api.Versions(n.GroupId, n.WorldId, stop)).Find(v => v.Id == m.VersionId)
                         ?? throw new UnexpectedFileException(new(Say.VersionGone));
-                    if (version.Files is not [var entry] || !parts.Game.Rules.IsSaveFileName(entry.Path))
+                    if (version.Files is not [var entry] || !parts.Game.Rules.IsSharedFileName(entry.Path))
                         throw new UnexpectedFileException(new(Say.FilesDoNotFit));
                     await parts.Transfers.Download(api, n.GroupId, entry, IncomingFile, Tell, stop);
                     if (parts.Game.Read(IncomingFile) is not { } info || parts.Game.Rules.SharedFileName(info) != entry.Path)
@@ -444,14 +456,15 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                 if (n.Step != FileStep.Placing)
                 {
                     var used = Directory.EnumerateFileSystemEntries(parts.Game.SaveFolder(parts.Player)).Select(p => Path.GetFileName(p)).ToList();
-                    Save(n = n with { Step = FileStep.Placing, SlotName = parts.Game.Rules.FreeSlot(n.Incoming!.Info, used) });
+                    if (parts.Game.Rules.FreeSlot(n.Incoming!.Info, used) is not { } free) throw new UnexpectedFileException(new(Say.NoFreeSlot, parts.Game.Name));
+                    Save(n = n with { Step = FileStep.Placing, SlotName = free });
                 }
                 var gameRuns = process is not null;
                 return _ =>
                 {
                     var (incoming, target) = (n.Incoming!, InGame(n.SlotName!));
-                    if (!File.Exists(target) && gameRuns) return Task.FromResult(new StepDone(x => x)); // The game is just replacing it.
-                    if (File.Exists(target) && !SaveFiles.Has(target, incoming.Hash))
+                    if (!saves.Exists(target) && gameRuns) return Task.FromResult(new StepDone(x => x)); // The game is just replacing it.
+                    if (saves.Exists(target) && !saves.Has(target, incoming.Hash))
                     {
                         // The app was stopped after the file became visible, and the game has saved since then. The
                         // follower uploads it. Only another world means that somebody else took the name.
@@ -459,15 +472,15 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                         if (info is null && gameRuns) throw new UnexpectedFileException(new(Say.WaitingForGameToSave));
                         if (info is null || (info.Kind == incoming.Info.Kind && info.Mark == incoming.Info.Mark))
                         {
-                            SaveFiles.ForgetPlacing(target, incoming.Hash);
+                            saves.ForgetPlacing(target, incoming.Hash);
                             return Task.FromResult(new StepDone(x => IsPlaced(x, new(n.SlotName!, incoming.Hash, new(-1, default), incoming.Info))));
                         }
                     }
                     try
                     {
-                        parts.Files.Place(IncomingFile, target, incoming.Hash);
+                        saves.Place(IncomingFile, target, incoming.Hash);
                     }
-                    catch (UnexpectedFileException) when (File.Exists(target) && !SaveFiles.Has(target, incoming.Hash))
+                    catch (UnexpectedFileException) when (saves.Exists(target) && !saves.Has(target, incoming.Hash))
                     {
                         // Somebody else used the name in the meantime. Choose another one.
                         return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, SlotName = null }));
@@ -477,8 +490,8 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                         return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, SlotName = null, Incoming = null }));
                     }
                     // The game may be running already, so the time is only trusted together with the content.
-                    var stamp = Stamp.Of(target);
-                    var placed = new Placed(n.SlotName!, incoming.Hash, stamp is not null && SaveFiles.Has(target, incoming.Hash) ? stamp : new(-1, default), incoming.Info);
+                    var stamp = saves.StampOf(target);
+                    var placed = new Placed(n.SlotName!, incoming.Hash, stamp is not null && saves.Has(target, incoming.Hash) ? stamp : new(-1, default), incoming.Info);
                     return Task.FromResult(new StepDone(x => IsPlaced(x, placed)));
                 };
 
@@ -486,7 +499,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                     x with { Step = FileStep.None, SlotName = null, Incoming = null, Wanted = null, Placed = placed, Run = null, IsGivenUp = false };
 
             case NextStep.UndoPlacing:
-                if (n is { SlotName: { } slot, Incoming: { } unused }) SaveFiles.ForgetPlacing(InGame(slot), unused.Hash);
+                if (n is { SlotName: { } slot, Incoming: { } unused }) saves.ForgetPlacing(InGame(slot), unused.Hash);
                 return _ => Task.FromResult(new StepDone(x => x with { Step = FileStep.None, SlotName = null }));
 
             case NextStep.CheckHandBack m:
@@ -507,7 +520,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                     if (n.Placed is not { } placed) return new(x => x with { BasedOn = fresh.Head.Id, Wanted = fresh.Head.Id, Incoming = null }, fresh);
                     // The server lost my last save. It is sent once more, and then the player decides.
                     var name = Guid.NewGuid() + ".save";
-                    if (SaveFiles.CopyUnchanged(InGame(placed.FileName), Outbox(name)) != placed.Hash) return new(x => x, fresh, Pause: true);
+                    if (saves.CopyUnchanged(InGame(placed.FileName), Outbox(name)) != placed.Hash) return new(x => x, fresh, Pause: true);
                     var again = new Outgoing(Guid.NewGuid(), Guid.NewGuid(), name, placed.Hash, placed.Info, parts.Watch.InstalledBuild ?? "", placed.Stamp.ModifiedAt);
                     return new(x => x.Queue.IsEmpty ? x with { Queue = [again] } : x, fresh);
                 };
@@ -551,9 +564,9 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                     var (placed, source) = (n.Placed!, InGame(n.Placed!.FileName));
                     try
                     {
-                        parts.Files.MoveOut(source, LibraryFile, placed.Hash);
+                        saves.MoveOut(source, LibraryFile, placed.Hash);
                     }
-                    catch (UnexpectedFileException) when (File.Exists(source))
+                    catch (UnexpectedFileException) when (saves.Exists(source))
                     {
                         // It changed at the last moment. Look at it like at any other new save.
                         return Task.FromResult(new StepDone(x => x with { Step = FileStep.None }));
@@ -642,7 +655,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     async Task<StepDone> Upload(Outgoing save, CancellationToken stop)
     {
         var (n, api, path) = (notes, parts.Api, Outbox(save.File));
-        if (!SaveFiles.Has(path, save.Hash) && !(n.Placed is { } placed && placed.Hash == save.Hash && SaveFiles.CopyUnchanged(InGame(placed.FileName), path) == save.Hash))
+        if (!SaveFiles.Has(path, save.Hash) && !(n.Placed is { } placed && placed.Hash == save.Hash && saves.CopyUnchanged(InGame(placed.FileName), path) == save.Hash))
         {
             // The copy was deleted or damaged from outside. Later saves must not wait for it.
             if ((await api.Versions(n.GroupId, n.WorldId, stop)).Exists(v => v.Id == save.VersionId)) return await Stored(save, stop);

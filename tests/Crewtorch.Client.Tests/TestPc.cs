@@ -24,7 +24,7 @@ sealed class FastClock(DateTimeOffset start, double speed) : TimeProvider
 }
 
 /// <summary>Writes saves like Dirt Town: sets the old one aside and then writes the new one bit by bit.</summary>
-sealed class FakeGame(TimeProvider clock) : IGameWatch
+sealed class FakeGame(TimeProvider clock, Shape shape, SteamId player) : IGameWatch
 {
     int starts;
     public string? Running { get; private set; }
@@ -34,21 +34,7 @@ sealed class FakeGame(TimeProvider clock) : IGameWatch
     public void Start() => Running = "game-" + ++starts;
     public void Close() => Running = null;
 
-    public void Save(string path, byte[] content)
-    {
-        if (File.Exists(path)) File.Move(path, path + ".backup", overwrite: true);
-        using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
-        {
-            foreach (var part in content.Chunk(Math.Max(1, content.Length / 3)))
-            {
-                file.Write(part);
-                file.Flush();
-                Thread.Sleep(5);
-            }
-        }
-        File.SetLastWriteTimeUtc(path, clock.GetUtcNow().UtcDateTime);
-        File.Delete(path + ".backup");
-    }
+    public void Save(string path, byte[] content) => shape.Write(path, content, player, clock.GetUtcNow().UtcDateTime, TimeSpan.FromMilliseconds(5));
 }
 
 /// <summary>The network cable of one PC.</summary>
@@ -110,6 +96,7 @@ sealed class TestPc : IAsyncDisposable
     public Friend Friend { get; }
     public SteamId Player { get; }
     public Game Game { get; }
+    public Shape Shape { get; }
     public FakeGame Play { get; }
     public Cable Cable { get; private set; } = null!;
     public FastClock Clock { get; }
@@ -118,13 +105,13 @@ sealed class TestPc : IAsyncDisposable
     public string Saves => Game.SaveFolder(Player);
     public string Data => Path.Combine(Root, "data");
 
-    public TestPc(TestServer server, Friend friend)
+    public TestPc(TestServer server, Friend friend, Shape? shape = null)
     {
-        (Friend, Player) = (friend, new(ulong.Parse(friend.SteamId)));
+        (Friend, Player, Shape) = (friend, new(ulong.Parse(friend.SteamId)), shape ?? Shape.File);
         Clock = new(server.Clock.GetUtcNow(), Speed);
-        Play = new(Clock);
+        Play = new(Clock, Shape, Player);
         Use(server);
-        Game = Game.Find("dirt-town")!.In(Root);
+        Game = Shape.Game.In(Root);
         Directory.CreateDirectory(Saves);
         StartApp();
     }
@@ -177,7 +164,7 @@ sealed class TestPc : IAsyncDisposable
 
     /// <summary>Nothing of this world is left in the game folder and nothing is waiting.</summary>
     public Task<WorldStatus> Quiet(Guid world) =>
-        Until(world, s => s.Phase == Phase.Idle && !s.HasUnsentSave && !s.IsMine && !Directory.EnumerateFiles(Saves, "valley*.save").Any(), "everything done");
+        Until(world, s => s.Phase == Phase.Idle && !s.HasUnsentSave && !s.IsMine && !Directory.EnumerateFileSystemEntries(Saves, "valley*.save").Any(), "everything done");
 
     public async Task Ask(Guid world, Wish wish) => Assert.Null(await client!.Ask(world, wish));
 
@@ -189,6 +176,12 @@ sealed class TestPc : IAsyncDisposable
     }
 
     public string InGame(string name = "valley.save") => Path.Combine(Saves, name);
+    public bool Has(string name = "valley.save") => Shape.Exists(InGame(name));
+    public byte[] Read(string name = "valley.save") => File.ReadAllBytes(Shape.FileIn(InGame(name)));
+    public void Delete(string name = "valley.save") => Shape.Delete(InGame(name));
+
+    /// <summary>A save the player made earlier.</summary>
+    public void Put(byte[] content, string name = "valley.save") => Shape.Write(InGame(name), content, Player, Clock.GetUtcNow().UtcDateTime, TimeSpan.Zero);
     public void Save(uint tick, string body, string name = "valley.save") => Play.Save(InGame(name), TestFolder.Save(tick, body));
 
     public async ValueTask DisposeAsync()

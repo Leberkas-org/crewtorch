@@ -19,12 +19,12 @@ public abstract record Sighting
 }
 
 /// <summary>
-/// Looks at one placed save again and again. A save counts as finished when it did not change for two seconds and is
-/// a valid save. Works without the game's log and without file system events, which can get lost.
+/// Looks at one placed save again and again. A save counts as finished when it did not change for a moment and is a
+/// valid save. Works without the game's log and without file system events, which can get lost.
 /// </summary>
-public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clock)
+public sealed class SaveFollower(string path, IGameRules rules, GameSaves saves, TimeProvider clock)
 {
-    public static readonly TimeSpan Settled = TimeSpan.FromSeconds(2), MissingFor = TimeSpan.FromSeconds(10);
+    public static readonly TimeSpan MissingFor = TimeSpan.FromSeconds(10);
 
     Stamp? last;
     DateTimeOffset since = clock.GetUtcNow();
@@ -38,7 +38,7 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
         Stamp? stamp;
         try
         {
-            stamp = Stamp.Of(path);
+            stamp = saves.StampOf(path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -50,7 +50,7 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
             (last, since, seen, doubt) = (stamp, now, true, null);
             return new Sighting.Busy();
         }
-        if (now - since < (stamp is null ? MissingFor : Settled)) return new Sighting.Busy();
+        if (now - since < (stamp is null ? MissingFor : saves.Settled)) return new Sighting.Busy();
         if (stamp is null) return new Sighting.Doubtful(Say.SaveMissing, null);
 
         if (doubt is not null && stamp != accepted) return doubt;
@@ -58,7 +58,7 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
         var copy = newCopy();
         try
         {
-            if (SaveFiles.CopyUnchanged(path, copy) is not { } hash) return new Sighting.Busy();
+            if (saves.CopyUnchanged(path, copy) is not { } hash) return new Sighting.Busy();
             SaveInfo? info;
             using (var file = File.OpenRead(copy)) info = rules.Read(file);
             if (hash == knownHash) { SaveFiles.Forget(copy); return new Sighting.Finished("", hash, stamp, knownInfo); }
@@ -72,7 +72,7 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
                 ? Say.EndsDifferently
                 : Say.ProgressIsOlder, stamp);
         }
-        catch (Exception e) when (e is FileNotFoundException or UnauthorizedAccessException || (e is IOException && !IsDiskFull(e)))
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException || (e is IOException && !IsDiskFull(e)))
         {
             // The game is replacing the file right now.
             since = now;

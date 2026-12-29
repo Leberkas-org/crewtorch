@@ -147,7 +147,7 @@ public sealed class FollowerTests : IDisposable
         path = pc.InGame("valley.save");
         var hash = TestFolder.Write(path, TestFolder.Save(100));
         known = new("valley.save", hash, Stamp.Of(path)!, pc.Game.Read(path)!);
-        follower = new(path, pc.Game.Rules, clock);
+        follower = new(path, pc.Game.Rules, GameSaves.Of(pc.Game, TestFolder.Player, new()), clock);
     }
 
     public void Dispose() => pc.Dispose();
@@ -255,5 +255,133 @@ public sealed class FollowerTests : IDisposable
         Look();
         var finished = Assert.IsType<Sighting.Finished>(Look(3));
         Assert.Equal((known.Hash, ""), (finished.Hash, finished.Copy));
+    }
+}
+
+/// <summary>The same promises for games that keep a world in a folder.</summary>
+public sealed class FolderFileTests : IDisposable
+{
+    sealed class PowerCut : Exception;
+
+    readonly string root = Directory.CreateTempSubdirectory("crewtorch-folders-").FullName;
+    readonly FakeTimeProvider clock = new(DateTimeOffset.UtcNow);
+    readonly Game game;
+    readonly string saves, path;
+    int copies;
+
+    public FolderFileTests()
+    {
+        game = FolderTown.Game.In(root);
+        saves = game.SaveFolder(TestFolder.Player);
+        path = Path.Combine(saves, "valley.save");
+    }
+
+    public void Dispose() => Directory.Delete(root, true);
+
+    string Library(string name) => Path.Combine(root, "library", name);
+    GameSaves Saves(Action<string>? step = null) => GameSaves.Of(game, TestFolder.Player, new(step));
+    void Write(uint tick, string body = "ground") => Shape.Folder.Write(path, TestFolder.Save(tick, body), TestFolder.Player, clock.GetUtcNow().UtcDateTime, TimeSpan.Zero);
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Placing_can_be_continued_after_every_step(int stopAfter)
+    {
+        var hash = TestFolder.Write(Library("incoming.save"), Shape.Folder.Package(TestFolder.Save(9)));
+        Directory.CreateDirectory(saves);
+        var steps = 0;
+        Assert.Throws<PowerCut>(() => Saves(_ => { if (++steps == stopAfter) throw new PowerCut(); }).Place(Library("incoming.save"), path, hash));
+        Assert.True(!Directory.Exists(path) || Saves().Has(path, hash)); // The game sees all of it or nothing.
+        Assert.True(SaveFiles.Has(Library("incoming.save"), hash) || Saves().Has(path, hash));
+        Saves().Place(Library("incoming.save"), path, hash);
+        Assert.Equal([path], Directory.EnumerateFileSystemEntries(saves));
+        Assert.True(Saves().Has(path, hash));
+        Assert.False(File.Exists(Library("incoming.save")));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Moving_out_can_be_continued_after_every_step(int stopAfter)
+    {
+        Write(9);
+        var hash = Saves().CopyUnchanged(path, Library("other"))!;
+        var steps = 0;
+        Assert.Throws<PowerCut>(() => Saves(_ => { if (++steps == stopAfter) throw new PowerCut(); }).MoveOut(path, Library("library.save"), hash));
+        Assert.True(Saves().Has(path, hash) || SaveFiles.Has(Library("library.save"), hash));
+        Assert.True(!Directory.Exists(path) || Saves().Has(path, hash));
+        Saves().MoveOut(path, Library("library.save"), hash);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(saves));
+        Assert.True(SaveFiles.Has(Library("library.save"), hash));
+    }
+
+    [Fact]
+    public void Folder_that_is_not_ours_is_never_replaced_or_moved()
+    {
+        Write(5, "private");
+        var hash = TestFolder.Write(Library("incoming.save"), Shape.Folder.Package(TestFolder.Save(9)));
+        Assert.Throws<UnexpectedFileException>(() => Saves().Place(Library("incoming.save"), path, hash));
+        Assert.Throws<UnexpectedFileException>(() => Saves().MoveOut(path, Library("library.save"), hash));
+        Assert.Equal(TestFolder.Save(5, "private"), File.ReadAllBytes(Shape.Folder.FileIn(path)));
+        Assert.Equal([path], Directory.EnumerateFileSystemEntries(saves));
+    }
+
+    [Fact]
+    public void Damaged_package_never_appears()
+    {
+        Directory.CreateDirectory(saves);
+        var package = Shape.Folder.Package(TestFolder.Save(9));
+        var hash = TestFolder.Write(Library("whole"), package);
+        TestFolder.Write(Library("incoming.save"), package[..(package.Length / 2)]);
+        Assert.Throws<UnexpectedFileException>(() => Saves().Place(Library("incoming.save"), path, hash));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(saves));
+    }
+
+    [Fact]
+    public void Only_finished_folders_with_a_real_change_are_reported()
+    {
+        Write(100);
+        var saved = Saves();
+        var hash = saved.CopyUnchanged(path, Library("first"))!;
+        var (stamp, info) = (saved.StampOf(path)!, game.Read(path)!);
+        var follower = new SaveFollower(path, game.Rules, saved, clock);
+        Sighting Look(double later)
+        {
+            clock.Advance(TimeSpan.FromSeconds(later));
+            return follower.Look(stamp, hash, info, null, () => Library($"copy{copies++}"));
+        }
+
+        Assert.IsType<Sighting.Known>(Look(10));
+
+        // The game writes one file after another.
+        for (var i = 0; i < 4; i++)
+        {
+            File.WriteAllText(Path.Combine(path, "Things", $"{i}.json"), $$"""{ "new": {{i}} }""");
+            Assert.IsType<Sighting.Busy>(Look(2));
+        }
+        Assert.IsType<Sighting.Busy>(Look(2));
+        var finished = Assert.IsType<Sighting.Finished>(Look(2));
+        Assert.True(File.Exists(finished.Copy));
+        (stamp, hash) = (finished.Stamp, finished.Hash);
+        Assert.IsType<Sighting.Known>(Look(1));
+
+        // Exactly the same again.
+        File.WriteAllText(Path.Combine(path, "Things", "0.json"), """{ "new": 0 }""");
+        File.SetLastWriteTimeUtc(Path.Combine(path, "Things", "0.json"), clock.GetUtcNow().UtcDateTime.AddMinutes(1));
+        Look(1);
+        Assert.Equal("", Assert.IsType<Sighting.Finished>(Look(4)).Copy);
+        stamp = saved.StampOf(path)!;
+
+        // It crashes in the middle of a file.
+        File.WriteAllText(Path.Combine(path, "Things", "1.json"), """{ "new": """);
+        Look(1);
+        Assert.True(Assert.IsType<Sighting.Doubtful>(Look(4)).IsIncomplete);
+
+        Directory.Delete(path, true);
+        Look(1);
+        Assert.IsType<Sighting.Busy>(Look(5));
+        Assert.Null(Assert.IsType<Sighting.Doubtful>(Look(6)).Stamp);
     }
 }

@@ -21,12 +21,12 @@ public abstract class ScenarioTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncL
     {
         server = new(mongo.ConnectionString);
         var (a, b, _, g) = await server.Friends();
-        (group, anna, ben) = (g, new(server, a), new(server, b));
+        (group, anna, ben) = (g, new(server, a, Shape), new(server, b, Shape));
         // The first version comes from a private save that stays where it is.
-        TestFolder.Write(anna.InGame("valley.save"), TestFolder.Save(100, "start"));
+        anna.Put(TestFolder.Save(100, "start"), "valley.save");
         shared = await anna.Client.AddWorld(group, "Our valley", anna.Game, anna.Game.FindSaves(anna.Player)!.Single(), _ => { }, default);
         world = shared.Id;
-        File.Delete(anna.InGame("valley.save"));
+        anna.Delete("valley.save");
     }
 
     public async Task DisposeAsync()
@@ -36,7 +36,10 @@ public abstract class ScenarioTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncL
         await server.DisposeAsync();
     }
 
-    private protected async Task<byte[]> Head() => await anna.Friend.Download(group, (await anna.Friend.Look(shared)).Head);
+    /// <summary>What the game keeps a world in. All scenarios run with both.</summary>
+    private protected virtual Shape Shape => Shape.File;
+    private protected byte[] Package(byte[] content) => Shape.Package(content);
+    private protected async Task<byte[]> Head() => Shape.Content(await anna.Friend.Download(group, (await anna.Friend.Look(shared)).Head));
     private protected async Task IsHead(uint tick, string body)
     {
         for (var i = 0; i < 500 && !(await Head()).SequenceEqual(TestFolder.Save(tick, body)); i++) await Task.Delay(10);
@@ -72,12 +75,12 @@ public abstract class ScenarioTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncL
     }
 }
 
-public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
+public class HostingTests(Mongo mongo) : ScenarioTests(mongo)
 {
     [Fact]
     public async Task Friends_take_turns()
     {
-        TestFolder.Write(ben.InGame("valley.save"), TestFolder.Save(5, "private"));
+        ben.Put(TestFolder.Save(5, "private"), "valley.save");
         await anna.Host(world);
         Assert.Contains("first Valley entry", anna.Status(world)!.Hint?.ToString());
         anna.Play.Start();
@@ -97,14 +100,14 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
         await ben.Until(world, s => s.World?.Hosting is null, "free");
         await ben.Ask(world, new Wish.Host());
         await ben.Until(world, Phase.Ready);
-        Assert.Equal(TestFolder.Save(300, "anna 2"), File.ReadAllBytes(ben.InGame("valley.2.save")));
+        Assert.Equal(TestFolder.Save(300, "anna 2"), ben.Read("valley.2.save"));
         ben.Play.Start();
         ben.Save(400, "ben", "valley.2.save");
         ben.Play.Close();
         await ben.Ask(world, new Wish.HandBack());
         await IsHead(400, "ben");
-        await Eventually(() => !File.Exists(ben.InGame("valley.2.save")), "moved out");
-        Assert.Equal(TestFolder.Save(5, "private"), File.ReadAllBytes(ben.InGame("valley.save")));
+        await Eventually(() => !ben.Has("valley.2.save"), "moved out");
+        Assert.Equal(TestFolder.Save(5, "private"), ben.Read("valley.save"));
     }
 
     [Fact]
@@ -112,9 +115,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
     {
         await anna.Host(world);
         await Task.Delay(100); // The app has looked at the file and found it unchanged.
-        var written = Path.Combine(anna.Root, "written");
-        TestFolder.Write(written, TestFolder.Save(200, "last"));
-        File.Move(written, anna.InGame(), overwrite: true);
+        anna.Put(TestFolder.Save(200, "last"));
         await anna.Ask(world, new Wish.HandBack());
         await IsHead(200, "last");
         await anna.Quiet(world);
@@ -127,7 +128,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Until(world, s => s.World is not null, "online");
         anna.Play.Start();
         Assert.Contains("Close", (await anna.Client.Ask(world, new Wish.Host()))?.ToString());
-        Assert.Empty(Directory.EnumerateFiles(anna.Saves));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(anna.Saves));
         anna.Play.Close();
         // The game is started between the click and the end of the download.
         anna.Cable.Fails = r => r.RequestUri!.AbsolutePath.Contains("/chunks/");
@@ -136,7 +137,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
         anna.Play.Start();
         anna.Cable.Fails = _ => false;
         await anna.Until(world, s => s.Message?.ToString().Contains("Close the game") == true, "asked to close the game");
-        Assert.Empty(Directory.EnumerateFiles(anna.Saves));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(anna.Saves));
         anna.Play.Close();
         await anna.Until(world, Phase.Ready);
     }
@@ -145,7 +146,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
     public async Task Older_game_is_asked_about_first()
     {
         // The version was stored by a newer build than the one Anna has.
-        var (version, chunks) = Friend.Save(TestFolder.Save(500, "new build"), shared.Head.Id);
+        var (version, chunks) = Friend.Save(Package(TestFolder.Save(500, "new build")), shared.Head.Id);
         await ben.Friend.Upload(group, version, chunks);
         var session = await ben.Friend.Host(shared);
         await ben.Friend.Post<Done>($"{Friend.Url(shared)}/runs", new CommitRunRequest(Guid.NewGuid(), session, version with { GameBuild = "101" }));
@@ -154,7 +155,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Until(world, s => s.World is { Hosting: null } w && w.Head.Id == version.Id, "sees it");
         await anna.Ask(world, new Wish.Host());
         await anna.Until(world, Question.PlaceInOlderGame);
-        Assert.Empty(Directory.EnumerateFiles(anna.Saves));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(anna.Saves));
         await anna.Ask(world, new Wish.PlaceInOlderGame());
         await anna.Until(world, Phase.Ready);
     }
@@ -165,7 +166,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
     [InlineData("valley.exe")]
     public async Task Files_that_do_not_fit_are_refused(string name)
     {
-        var (version, chunks) = Friend.Save(TestFolder.Save(500), shared.Head.Id);
+        var (version, chunks) = Friend.Save(Package(TestFolder.Save(500)), shared.Head.Id);
         version = version with { Files = [version.Files[0] with { Path = name }] };
         await ben.Friend.Upload(group, version, chunks);
         var session = await ben.Friend.Host(shared);
@@ -198,7 +199,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
     }
 }
 
-public sealed class ConnectionTests(Mongo mongo) : ScenarioTests(mongo)
+public class ConnectionTests(Mongo mongo) : ScenarioTests(mongo)
 {
     [Fact]
     public async Task An_hour_offline_and_a_restart_lose_nothing()
@@ -215,7 +216,7 @@ public sealed class ConnectionTests(Mongo mongo) : ScenarioTests(mongo)
         anna.Play.Close();
         await anna.Ask(world, new Wish.HandBack());
         await anna.StopApp();
-        Assert.True(File.Exists(anna.InGame()));
+        Assert.True(anna.Has());
         anna.StartApp();
         await anna.Until(world, s => s.HasUnsentSave && s.IsMine, "remembers");
         Assert.NotNull((await ben.Friend.Look(shared)).Hosting);
@@ -274,7 +275,7 @@ public sealed class ConnectionTests(Mongo mongo) : ScenarioTests(mongo)
         ben.Play.Close();
         ben.Cable.Plug();
         Assert.Contains("kept on this PC", (await ben.Until(world, s => s.Message?.ToString().Contains("access") == true, "told")).Message?.ToString());
-        Assert.Equal(TestFolder.Save(200, "ben"), File.ReadAllBytes(ben.InGame()));
+        Assert.Equal(TestFolder.Save(200, "ben"), ben.Read());
     }
 
     [Fact]
@@ -294,7 +295,7 @@ public sealed class ConnectionTests(Mongo mongo) : ScenarioTests(mongo)
     }
 }
 
-public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
+public class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
 {
     [Fact]
     public async Task Takeover_without_unsent_progress_moves_the_copy_out()
@@ -322,7 +323,7 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         anna.Play.Close();
         await Task.Delay(100);
         Assert.Contains("Ben is hosting", (await anna.Client.Ask(world, new Wish.PushMine()))?.ToString());
-        Assert.True(File.Exists(anna.InGame())); // Stays while the choice is open.
+        Assert.True(anna.Has()); // Stays while the choice is open.
 
         ben.Play.Close();
         await ben.Ask(world, new Wish.HandBack());
@@ -363,11 +364,11 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Ask(world, new Wish.ItIsAnotherWorld());
         anna.Play.Close();
         await anna.Until(world, Phase.Ready);
-        Assert.Equal(private_, File.ReadAllBytes(anna.InGame()));
-        Assert.Equal(TestFolder.Save(100, "start"), File.ReadAllBytes(anna.InGame("valley.2.save")));
+        Assert.Equal(private_, anna.Read());
+        Assert.Equal(TestFolder.Save(100, "start"), anna.Read("valley.2.save"));
         await anna.Ask(world, new Wish.HandBack());
-        await Eventually(() => !File.Exists(anna.InGame("valley.2.save")), "moved out");
-        Assert.Equal(private_, File.ReadAllBytes(anna.InGame()));
+        await Eventually(() => !anna.Has("valley.2.save"), "moved out");
+        Assert.Equal(private_, anna.Read());
     }
 
     [Fact]
@@ -386,8 +387,8 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         await IsHead(200, "good");
         await anna.Ask(world, new Wish.ItIsAnotherWorld());
         await anna.Until(world, Phase.Ready);
-        Assert.Equal(TestFolder.Save(200, "good"), File.ReadAllBytes(anna.InGame("valley.2.save")));
-        Assert.Equal(half, File.ReadAllBytes(anna.InGame()));
+        Assert.Equal(TestFolder.Save(200, "good"), anna.Read("valley.2.save"));
+        Assert.Equal(half, anna.Read());
     }
 
     [Fact]
@@ -447,17 +448,17 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Host(world);
         await anna.Ask(world, new Wish.HandBack());
         await anna.Quiet(world);
-        TestFolder.Write(anna.InGame(), TestFolder.Save(100, "start"));
+        anna.Put(TestFolder.Save(100, "start"));
         Assert.Contains("old copy", (await anna.Until(world, s => s.Message is not null, "warned")).Message?.ToString());
         await anna.Host(world);
-        Assert.Equal(["valley.2.save", "valley.save"], Directory.EnumerateFiles(anna.Saves).Select(Path.GetFileName).Order());
+        Assert.Equal(["valley.2.save", "valley.save"], Directory.EnumerateFileSystemEntries(anna.Saves).Select(Path.GetFileName).Order());
         await anna.Ask(world, new Wish.HandBack());
-        await Eventually(() => !File.Exists(anna.InGame("valley.2.save")), "moved out");
-        Assert.True(File.Exists(anna.InGame()));
+        await Eventually(() => !anna.Has("valley.2.save"), "moved out");
+        Assert.True(anna.Has());
     }
 }
 
-public sealed class InterruptionTests(Mongo mongo) : ScenarioTests(mongo)
+public class InterruptionTests(Mongo mongo) : ScenarioTests(mongo)
 {
     [Theory]
     [InlineData("copied into the game folder")]
@@ -485,7 +486,7 @@ public sealed class InterruptionTests(Mongo mongo) : ScenarioTests(mongo)
         anna.StartApp();
         await anna.Quiet(world);
         Assert.Empty(Directory.EnumerateFileSystemEntries(anna.Saves));
-        Assert.Equal(TestFolder.Save(100, "start"), File.ReadAllBytes(Path.Combine(anna.WorldFolder(world), "library.save")));
+        Assert.Equal(TestFolder.Save(100, "start"), Shape.Content(File.ReadAllBytes(Path.Combine(anna.WorldFolder(world), "library.save"))));
     }
 
     [Fact]
@@ -499,6 +500,49 @@ public sealed class InterruptionTests(Mongo mongo) : ScenarioTests(mongo)
         Assert.Contains("damaged", (await anna.Until(world, Phase.Problem)).Message?.ToString());
         Assert.NotNull(await anna.Client.Ask(world, new Wish.Host()));
         Assert.Equal("{", File.ReadAllText(notes));
-        Assert.True(File.Exists(anna.InGame()));
+        Assert.True(anna.Has());
     }
 }
+
+public sealed class FolderHostingTests(Mongo mongo) : HostingTests(mongo)
+{
+    private protected override Shape Shape => Shape.Folder;
+
+    [Fact]
+    public async Task Everybody_keeps_their_character_when_the_host_changes()
+    {
+        string Character(TestPc pc, string player) => Path.Combine(pc.InGame(), "Players", "Player_" + player);
+        void Earn(TestPc pc, string player, string money)
+        {
+            Directory.CreateDirectory(Character(pc, player));
+            File.WriteAllText(Path.Combine(Character(pc, player), "Money.json"), money);
+        }
+        string Money(TestPc pc, string player) => File.ReadAllText(Path.Combine(Character(pc, player), "Money.json"));
+        async Task Play(TestPc pc, uint tick, Action more)
+        {
+            await pc.Host(world);
+            pc.Play.Start();
+            more();
+            pc.Save(tick, "played");
+            pc.Play.Close();
+            await IsHead(tick, "played");
+            await pc.Ask(world, new Wish.HandBack());
+            await pc.Quiet(world);
+        }
+
+        var (a, b) = (anna.Friend.SteamId, ben.Friend.SteamId);
+        await Play(anna, 200, () => { Earn(anna, "0", "11"); Earn(anna, b, "22"); });
+        await ben.Until(world, s => s.World is { Hosting: null, Head.Progress: 200 }, "sees it");
+        await Play(ben, 300, () =>
+        {
+            Assert.Equal(("22", "11"), (Money(ben, "0"), Money(ben, a)));
+            Assert.False(Directory.Exists(Character(ben, b)));
+            Earn(ben, "0", "23");
+        });
+        await anna.Until(world, s => s.World is { Hosting: null, Head.Progress: 300 }, "sees it");
+        await Play(anna, 400, () => Assert.Equal(("11", "23"), (Money(anna, "0"), Money(anna, b))));
+    }
+}
+public sealed class FolderConnectionTests(Mongo mongo) : ConnectionTests(mongo) { private protected override Shape Shape => Shape.Folder; }
+public sealed class FolderChoiceTests(Mongo mongo) : ChoiceTests(mongo) { private protected override Shape Shape => Shape.Folder; }
+public sealed class FolderInterruptionTests(Mongo mongo) : InterruptionTests(mongo) { private protected override Shape Shape => Shape.Folder; }

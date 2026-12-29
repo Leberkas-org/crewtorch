@@ -3,7 +3,8 @@ using Crewtorch.Core;
 
 namespace Crewtorch.Client.Files;
 
-public sealed record Stamp(long Size, DateTimeOffset ModifiedAt)
+/// <param name="Files">Only for folders: a hash over the names, sizes and times of all files.</param>
+public sealed record Stamp(long Size, DateTimeOffset ModifiedAt, string? Files = null)
 {
     /// <returns>Null when the file does not exist.</returns>
     public static Stamp? Of(string path)
@@ -24,7 +25,7 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
 {
     public const string TemporaryPrefix = "~crewtorch-";
 
-    void Did(string step) => checkpoint?.Invoke(step);
+    internal void Did(string step) => checkpoint?.Invoke(step);
 
     public static string Hash(string path)
     {
@@ -154,7 +155,7 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
     }
 
     /// <summary>A link could lead a write or a delete to somewhere else.</summary>
-    static void RefuseLinks(string path)
+    internal static void RefuseLinks(string path)
     {
         var folder = Path.GetDirectoryName(path)!;
         if (new DirectoryInfo(folder).LinkTarget is not null || new FileInfo(path).LinkTarget is not null)

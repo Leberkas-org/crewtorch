@@ -8,7 +8,7 @@ using MongoDB.Driver;
 namespace Crewtorch.Client.Tests;
 
 /// <summary>Rare orders of events in which progress could get lost or a world could get stuck.</summary>
-public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
+public class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
 {
     Task Online() => anna.Until(world, s => s.World is not null && anna.Client.State.IsOnline, "online");
     async Task Has(uint progress, VersionKind kind = VersionKind.Run) =>
@@ -60,14 +60,14 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Ask(world, new Wish.HandBack());
         await anna.Quiet(world);
         Assert.Null((await anna.Friend.Look(shared)).Hosting);
-        Assert.Empty(Directory.EnumerateFiles(anna.Saves));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(anna.Saves));
     }
 
     [Fact]
     public async Task Another_Steam_account_on_the_same_PC_keeps_its_saves()
     {
         var bens = Path.Combine(anna.Game.SaveFolder(ben.Player), "valley.save");
-        TestFolder.Write(bens, TestFolder.Save(100, "start")); // The same content as the shared world.
+        Shape.Write(bens, TestFolder.Save(100, "start"), anna.Player, DateTime.UtcNow, TimeSpan.Zero); // The same content as the shared world.
         await anna.Host(world);
         var session = (await anna.Friend.Look(shared)).Hosting!.SessionId;
         await anna.StopApp();
@@ -80,7 +80,7 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
             await anna.Friend.HandBack(shared, session, shared.Head.Id);
             await Eventually(() => client.State.Worlds[world].World?.Hosting is null, "free");
             await Task.Delay(300);
-            Assert.True(File.Exists(bens));
+            Assert.True(Shape.Exists(bens));
         }
         anna.StartApp(); // Anna's own notes are still there.
         await anna.Quiet(world);
@@ -161,7 +161,7 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Host(world);
         anna.Play.Start();
         anna.Save(300, new string('y', 400_000));
-        using (var other = new FileStream(anna.InGame(), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
+        using (var other = new FileStream(Shape.FileIn(anna.InGame()), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
         {
             other.Lock(300_000, 10);
             await Task.Delay(1000);
@@ -186,7 +186,7 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         await ben.Ask(world, new Wish.StopFollowing());
         await Eventually(() => ben.Status(world) is null, "gone from the list");
         Assert.False(ben.Notes(world).IsActive);
-        Assert.Equal(TestFolder.Save(200, "ben"), File.ReadAllBytes(ben.InGame()));
+        Assert.Equal(TestFolder.Save(200, "ben"), ben.Read());
     }
 
     [Fact]
@@ -296,7 +296,7 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         restored.Clock.Advance(TimeSpan.FromHours(3));
         var friend = await restored.SignIn(TestServer.Ben);
         var session = await friend.Host(shared);
-        var (version, chunks) = Friend.Save(TestFolder.Save(120, "a few minutes"), shared.Head.Id);
+        var (version, chunks) = Friend.Save(Package(TestFolder.Save(120, "a few minutes")), shared.Head.Id);
         await friend.Upload(group, version, chunks);
         await friend.Post<Done>($"{Friend.Url(shared)}/runs", new CommitRunRequest(Guid.NewGuid(), session, version));
         await friend.HandBack(shared, session, version.Id);
@@ -335,3 +335,5 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         Assert.Equal(Question.None, anna.Status(world)!.Question);
     }
 }
+
+public sealed class FolderRecoveryTests(Mongo mongo) : RecoveryTests(mongo) { private protected override Shape Shape => Shape.Folder; }
