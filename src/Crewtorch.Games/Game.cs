@@ -117,12 +117,16 @@ public sealed class Game
         if (!folder.Exists) return null;
         var saves = ImmutableList.CreateBuilder<FoundSave>();
         foreach (var save in folder.EnumerateFileSystemInfos().Where(f => f is FileInfo == Rules.Folder is null && Rules.IsSaveFileName(f.Name)).OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
-        {
-            if (Read(save.FullName) is not { } info) continue;
-            List<FileInfo> files = save is FileInfo file ? [file] : [.. FolderPackage.Entries(save.FullName).OfType<FileInfo>()];
-            saves.Add(new(save.FullName, info, files.Sum(f => f.Length), files.Max(f => f.LastWriteTimeUtc)));
-        }
+            if (FindSave(save.FullName) is { } found) saves.Add(found);
         return saves.ToImmutable();
+    }
+
+    /// <returns>Null when there is no save of this game under this path.</returns>
+    public FoundSave? FindSave(string path)
+    {
+        if (Read(path) is not { } info) return null;
+        List<FileInfo> files = Directory.Exists(path) ? [.. FolderPackage.Entries(path).OfType<FileInfo>()] : [new(path)];
+        return new(path, info, files.Sum(f => f.Length), files.Max(f => f.LastWriteTimeUtc));
     }
 
     /// <summary>Reads a save in the game folder or a copy of one.</summary>

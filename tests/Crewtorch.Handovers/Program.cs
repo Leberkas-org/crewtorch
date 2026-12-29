@@ -12,23 +12,27 @@ using Crewtorch.Protocol;
 // Two players hand a world back and forth through the real server, with the real command-line client and a fake game.
 // Clients and games are killed at random moments and the server is restarted. No finished save may get lost.
 //
-// Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed]
+// Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed] [folder]
 
+if (args is ["play", _, _, _, _, var player]) return FolderGame.Play(args[1], int.Parse(args[2], CultureInfo.InvariantCulture), int.Parse(args[3], CultureInfo.InvariantCulture), args[4], player);
 if (args is ["play", ..]) return FakeGame.Play(args[1], int.Parse(args[2], CultureInfo.InvariantCulture), int.Parse(args[3], CultureInfo.InvariantCulture), args[4]);
-if (args is not [var cli, var project, var port, var count, ..]) { Console.WriteLine("Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed]"); return 2; }
+if (args is not [var cli, var project, var port, var count, ..]) { Console.WriteLine("Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed] [folder]"); return 2; }
 
 var seed = args.Length > 4 ? int.Parse(args[4], CultureInfo.InvariantCulture) : Environment.TickCount;
+var folders = args.Contains("folder");
+string Hash(string save) => folders ? FolderGame.Hash(save) : SaveFiles.Hash(save);
 var random = new Random(seed);
 var server = new Uri($"http://127.0.0.1:{port}");
 var root = Directory.CreateTempSubdirectory("crewtorch-handovers-").FullName;
 Console.WriteLine($"seed {seed}, {root}");
 
-var anna = new Pc($"a{seed}", "76561198000000001", root, cli, project, server);
-var ben = new Pc($"b{seed}", "76561198000000002", root, cli, project, server);
+var anna = new Pc($"a{seed}", "76561198000000001", root, cli, project, server, folders);
+var ben = new Pc($"b{seed}", "76561198000000002", root, cli, project, server, folders);
 var group = await anna.Api.CreateGroup("Handovers " + seed);
 await anna.Api.AddMember(group.Id, ben.Player.Value.ToString(CultureInfo.InvariantCulture));
-var start = Path.Combine(root, "start.save");
-File.WriteAllBytes(start, FakeGame.Content(1, random));
+var start = Path.Combine(root, folders ? "SaveGame_1" : "start.save");
+if (folders) FolderGame.Create(start, "76561198000000001");
+else File.WriteAllBytes(start, FakeGame.Content(1, random));
 var worldId = Guid.Parse((await anna.Run("share", group.Id.ToString(), start, "World")).Trim().Split(' ', '\n')[^1]);
 
 var (kills, crashes, restarts, takeovers, saves) = (0, 0, 0, 0, 0);
@@ -42,13 +46,14 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
     if (random.Next(4) == 0) client = await KillAndContinue(me, client);
     await client.Says(": Ready.");
     var placed = me.Placed();
-    Require(SaveFiles.Hash(placed) == head.Files[0].Sha256, "The placed save is not the current version.");
+    Require(Hash(placed) == head.Files[0].Sha256, "The placed save is not the current version.");
 
     var crash = random.Next(8) == 0;
     var game = me.StartGame(placed, random.Next(1, 4), crash);
     if (random.Next(3) == 0) client = await KillAndContinue(me, client);
     if (random.Next(10) == 0) { restarts++; Compose.Run(project, "restart", "-t", "2", "server"); }
     await game.WaitForExitAsync();
+    Require(game.ExitCode is 0 or 1, "Somebody got the character of another player.");
     var finished = me.Finished();
     saves += finished.Count;
     var last = finished.LastOrDefault();
@@ -57,14 +62,15 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
     {
         crashes++;
         await client.Says("not complete");
-        var half = SaveFiles.Hash(placed);
+        var half = Hash(placed);
         client.Type("ok");
         await client.Says(": Ready.");
         if (last is not null) await IsStored(last, "after a crash of the game");
         client.Type("stop");
         await client.Ends();
-        Require(SaveFiles.Hash(placed) == half, "A file that is not shared was changed.");
-        File.Delete(placed);
+        Require(Hash(placed) == half, "A file that is not shared was changed.");
+        if (folders) Directory.Delete(placed, true);
+        else File.Delete(placed);
     }
     else if (me == ben && random.Next(4) == 0)
     {
@@ -113,7 +119,7 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
     }
 
     foreach (var pc in new[] { anna, ben })
-        Require(!Directory.EnumerateFiles(pc.Saves).Any(), $"Something was left in the game folder of {pc.Name}: {string.Join(", ", Directory.EnumerateFiles(pc.Saves))}");
+        Require(!Directory.EnumerateFileSystemEntries(pc.Saves).Any(), $"Something was left in the game folder of {pc.Name}: {string.Join(", ", Directory.EnumerateFileSystemEntries(pc.Saves))}");
     Require((await World()).Hosting is null, "Somebody is still hosting.");
     Console.WriteLine($"{turn} handovers, now by {me.Name}{(crash ? " (game crashed)" : "")}, {saves} saves, {kills} clients killed, {crashes} games crashed, {restarts} server restarts, {takeovers} takeovers, {watch.Elapsed:m\\:ss}");
 }
@@ -157,13 +163,14 @@ sealed class Pc
 {
     static readonly string Me = Environment.ProcessPath!;
     readonly string appData, cli, game;
+    readonly bool folders;
     readonly Dictionary<string, string> environment;
     string report = "";
     int games;
 
-    public Pc(string name, string steamId, string root, string cli, string project, Uri server)
+    public Pc(string name, string steamId, string root, string cli, string project, Uri server, bool folders)
     {
-        (Name, this.cli, Player) = (name, cli, new(ulong.Parse(steamId, CultureInfo.InvariantCulture)));
+        (Name, this.cli, this.folders, Player) = (name, cli, folders, new(ulong.Parse(steamId, CultureInfo.InvariantCulture)));
         appData = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
         Saves = Directory.CreateDirectory(Path.Combine(appData, "Dirt Town", (Player.Value - SteamId.FirstIndividual).ToString(CultureInfo.InvariantCulture), "saves")).FullName;
 
@@ -173,7 +180,7 @@ sealed class Pc
         var definitions = Path.Combine(appData, "games.json");
         File.WriteAllText(definitions, $$"""
             [{"id":"dirt-town","name":"Fake Town","steamAppId":0,"processName":"crewtorch-fake-{{name}}",
-              "saveFolder":"%APPDATA%/Dirt Town/{steamAccountId}/saves","rules":"dirt-town"}]
+              "saveFolder":"%APPDATA%/Dirt Town/{steamAccountId}/saves","rules":"{{(folders ? "schedule-1" : "dirt-town")}}"}]
             """);
 
         // Steam cannot be scripted, so the signed-in device is stored in the database directly.
@@ -201,13 +208,15 @@ sealed class Pc
         return client.Text;
     }
 
-    public string Placed() => Directory.EnumerateFiles(Saves, "*.save").OrderByDescending(File.GetLastWriteTimeUtc).First();
+    public string Placed() => folders
+        ? Directory.EnumerateDirectories(Saves, "SaveGame_*").Single()
+        : Directory.EnumerateFiles(Saves, "*.save").OrderByDescending(File.GetLastWriteTimeUtc).First();
 
     public Process StartGame(string save, int saves, bool crash)
     {
         report = Path.Combine(appData, $"finished-{++games}.txt");
         File.WriteAllText(report, "");
-        return Process.Start(new ProcessStartInfo(game, ["play", save, saves.ToString(CultureInfo.InvariantCulture), crash ? "1" : "0", report]) { CreateNoWindow = true })!;
+        return Process.Start(new ProcessStartInfo(game, ["play", save, saves.ToString(CultureInfo.InvariantCulture), crash ? "1" : "0", report, .. folders ? [Player.Value.ToString(CultureInfo.InvariantCulture)] : Array.Empty<string>()]) { CreateNoWindow = true })!;
     }
 
     public List<string> Finished() => [.. File.ReadAllLines(report)];

@@ -118,9 +118,8 @@ async Task<int> Work(CrewClient client, ServerApi api)
     if (args is ["share", var into, var path, var title])
     {
         path = Path.GetFullPath(path);
-        var game = Games().FirstOrDefault(g => g.Read(path) is not null) ?? throw new Stop("This is not a save of a supported game.");
-        var added = await client.AddWorld((await FindGroup(api, into)).Id, title, game,
-            new(path, game.Read(path)!, new FileInfo(path).Length, File.GetLastWriteTimeUtc(path)), _ => { }, stop.Token);
+        var game = Games().FirstOrDefault(g => g.FindSave(path) is not null) ?? throw new Stop("This is not a save of a supported game.");
+        var added = await client.AddWorld((await FindGroup(api, into)).Id, title, game, game.FindSave(path)!, _ => { }, stop.Token);
         Console.WriteLine(added.Id);
         return 0;
     }
