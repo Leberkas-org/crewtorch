@@ -240,7 +240,7 @@ The server owner lists server admins by SteamID64. A setting decides whether onl
 
 ### Limits and safety
 
-- Settings for the largest version (default 1 GB) and storage per group (default 20 GB). When a group is full, nobody can start hosting or add a world, and nothing old is deleted to make room. A session that is already open may go over the limit so it can finish, and so may side copies. Admins make room by deleting versions.
+- Settings for the largest version (default 1 GB) and storage per group (default 20 GB). When a group is full, nobody can start hosting or add a world, and nothing old is deleted to make room. A session that is already open can finish, and side copies are still accepted, up to four times the largest version size over the limit. Admins make room by deleting versions.
 - File names from the server are treated as untrusted. The app accepts only relative paths that match the game definition and stay inside the target folder, and refuses links.
 - Rate limits on sign-in and invites.
 - Tokens, codes and invite links are never logged.

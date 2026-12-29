@@ -1,0 +1,54 @@
+# Crewtorch behind a Traefik that already runs on this host. See docs/hosting.md.
+name: crewtorch
+services:
+  server:
+    image: ${CREWTORCH_IMAGE:?Set CREWTORCH_IMAGE in .env}
+    environment:
+      CREWTORCH_PUBLIC_URL: https://${CREWTORCH_DOMAIN:?Set CREWTORCH_DOMAIN in .env}
+      CREWTORCH_MONGODB: mongodb://db
+      CREWTORCH_SERVER_ADMINS: ${CREWTORCH_SERVER_ADMINS:-}
+      CREWTORCH_ANYONE_CAN_CREATE_GROUPS: ${CREWTORCH_ANYONE_CAN_CREATE_GROUPS:-false}
+      CREWTORCH_KEEP_RUNS: ${CREWTORCH_KEEP_RUNS:-}
+      CREWTORCH_KEEP_SIDE_COPY_DAYS: ${CREWTORCH_KEEP_SIDE_COPY_DAYS:-}
+      CREWTORCH_MAX_VERSION_MB: ${CREWTORCH_MAX_VERSION_MB:-}
+      CREWTORCH_GROUP_LIMIT_MB: ${CREWTORCH_GROUP_LIMIT_MB:-}
+      CREWTORCH_STEAM_API_KEY: ${CREWTORCH_STEAM_API_KEY:-}
+      # The server has no open port, so only containers in the proxy network can reach it. These are Docker's own ranges.
+      CREWTORCH_TRUSTED_PROXIES: ${CREWTORCH_TRUSTED_PROXIES:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
+    networks: [proxy, data]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-proxy}
+      traefik.http.routers.crewtorch.rule: Host(`${CREWTORCH_DOMAIN}`)
+      traefik.http.routers.crewtorch.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.crewtorch.tls: "true"
+      traefik.http.routers.crewtorch.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:-le}
+      traefik.http.services.crewtorch.loadbalancer.server.port: "8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  db:
+    image: mongo:8
+    networks: [data]
+    volumes:
+      - db:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
+      interval: 10s
+      timeout: 10s
+      start_period: 60s
+      start_interval: 1s
+    restart: unless-stopped
+networks:
+  proxy:
+    name: ${TRAEFIK_NETWORK:-proxy}
+    external: true
+  data:
+    internal: true
+volumes:
+  db:

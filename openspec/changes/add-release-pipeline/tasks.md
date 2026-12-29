@@ -2,8 +2,8 @@
 
 ## 1. Continuous builds
 
-- [ ] 1.1 Add `ci.yml` with format check, build and all tests on Linux and Windows; verify the workflow file passes `actionlint`
-- [ ] 1.2 Add the licence list and a check for unknown licences; verify the build fails with a test entry removed from the allowed list
+- [x] 1.1 Add `ci.yml` with format check, build and all tests on Linux and Windows; verify the workflow file passes `actionlint`
+- [x] 1.2 Add the licence list and a check for unknown licences; verify the build fails with a test entry removed from the allowed list
 - [ ] 1.3 Owner creates the GitHub repository and pushes; verify the first run is green
 
 ## 2. Server setup

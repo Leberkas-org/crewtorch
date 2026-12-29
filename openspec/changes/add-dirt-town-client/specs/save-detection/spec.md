@@ -17,6 +17,14 @@ The system SHALL treat a save as finished only when it has stopped changing and 
 - **WHEN** the game writes to the file while the app copies it
 - **THEN** the copy is thrown away and tried again
 
+#### Scenario: Game crashes while saving
+- **WHEN** the game crashes and leaves a save that ends too early
+- **THEN** it is not uploaded and the player is asked what to do
+
+#### Scenario: Handing back right after saving
+- **WHEN** the player asks to hand back right after the game has saved
+- **THEN** that save is uploaded before the world is handed back
+
 ### Requirement: The game is not disturbed
 The system MUST NOT stop the game from writing, replacing or deleting its saves.
 

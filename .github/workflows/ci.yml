@@ -1,0 +1,45 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet format --verify-no-changes
+      - run: dotnet run build/licences.cs
+      # Everything that needs a database is tested here, because the Windows machines cannot run its container.
+      - run: dotnet test tests/Crewtorch.Core.Tests
+      - run: dotnet test tests/Crewtorch.Protocol.Tests
+      - run: dotnet test tests/Crewtorch.Games.Tests
+      - run: dotnet test tests/Crewtorch.Server.Tests
+      - run: dotnet test tests/Crewtorch.Client.Tests
+      - run: docker build -f src/Crewtorch.Server/Dockerfile .
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet build
+      - run: dotnet test tests/Crewtorch.Games.Tests --no-build
+      - run: dotnet test tests/Crewtorch.Client.Tests --no-build --filter "FullyQualifiedName~FileTests|FullyQualifiedName~FollowerTests|FullyQualifiedName~PlannerTests"
+      - run: dotnet publish src/Crewtorch.Cli -r win-x64 -c Release
