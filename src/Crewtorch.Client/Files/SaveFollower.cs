@@ -1,3 +1,4 @@
+using Crewtorch.Core;
 using Crewtorch.Games;
 
 namespace Crewtorch.Client.Files;
@@ -13,6 +14,7 @@ public abstract record Sighting
     public sealed record Finished(string Copy, string Hash, Stamp Stamp, SaveInfo Info) : Sighting;
 
     /// <summary>The file no longer looks like the shared world.</summary>
+    /// <param name="Reason">One of <see cref="Say"/>.</param>
     public sealed record Doubtful(string Reason, Stamp? Stamp, bool IsIncomplete = false) : Sighting;
 }
 
@@ -49,7 +51,7 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
             return new Sighting.Busy();
         }
         if (now - since < (stamp is null ? MissingFor : Settled)) return new Sighting.Busy();
-        if (stamp is null) return new Sighting.Doubtful("The save is no longer in the game folder.", null);
+        if (stamp is null) return new Sighting.Doubtful(Say.SaveMissing, null);
 
         if (doubt is not null && stamp != accepted) return doubt;
 
@@ -60,15 +62,15 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
             SaveInfo? info;
             using (var file = File.OpenRead(copy)) info = rules.Read(file);
             if (hash == knownHash) { SaveFiles.Forget(copy); return new Sighting.Finished("", hash, stamp, knownInfo); }
-            if (info is null) { SaveFiles.Forget(copy); return doubt = new("The save is not complete. The game may have crashed while saving.", stamp, IsIncomplete: true); }
+            if (info is null) { SaveFiles.Forget(copy); return doubt = new(Say.SaveIncomplete, stamp, IsIncomplete: true); }
             var endIsMissing = knownInfo.EndIsKnown && !info.EndIsKnown;
             if ((rules.IsSameWorld(knownInfo, info) && !endIsMissing) || stamp == accepted) return new Sighting.Finished(copy, hash, stamp, info);
             SaveFiles.Forget(copy);
             return doubt = new(info.Kind != knownInfo.Kind || info.Mark != knownInfo.Mark
-                ? "A different world is in its place."
+                ? Say.OtherWorldInPlace
                 : endIsMissing && info.Progress >= knownInfo.Progress
-                ? "The save ends differently than before. Either the game was updated, or it crashed while saving."
-                : "Its progress is older than what the group already has.", stamp);
+                ? Say.EndsDifferently
+                : Say.ProgressIsOlder, stamp);
         }
         catch (Exception e) when (e is FileNotFoundException or UnauthorizedAccessException || (e is IOException && !IsDiskFull(e)))
         {

@@ -79,12 +79,12 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
     {
         TestFolder.Write(ben.InGame("valley.save"), TestFolder.Save(5, "private"));
         await anna.Host(world);
-        Assert.Contains("first Valley entry", anna.Status(world)!.Hint);
+        Assert.Contains("first Valley entry", anna.Status(world)!.Hint?.ToString());
         anna.Play.Start();
         await anna.Until(world, Phase.Playing);
         await ben.Until(world, s => s.World?.Hosting is { Activity: HostActivity.Playing, Players: 2 }, "sees Anna playing");
         Assert.Contains("hosting", await ben.Client.Ask(world, new Wish.Host()) is null
-            ? (await ben.Until(world, s => s.Message is not null, "refused")).Message! : "");
+            ? (await ben.Until(world, s => s.Message is not null, "refused")).Message!.ToString() : "");
         anna.Save(200, "anna 1");
         await IsHead(200, "anna 1");
         anna.Save(300, "anna 2");
@@ -126,7 +126,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
     {
         await anna.Until(world, s => s.World is not null, "online");
         anna.Play.Start();
-        Assert.Contains("Close", await anna.Client.Ask(world, new Wish.Host()));
+        Assert.Contains("Close", (await anna.Client.Ask(world, new Wish.Host()))?.ToString());
         Assert.Empty(Directory.EnumerateFiles(anna.Saves));
         anna.Play.Close();
         // The game is started between the click and the end of the download.
@@ -135,7 +135,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Until(world, s => s.IsMine, "hosting");
         anna.Play.Start();
         anna.Cable.Fails = _ => false;
-        await anna.Until(world, s => s.Message?.Contains("Close the game") == true, "asked to close the game");
+        await anna.Until(world, s => s.Message?.ToString().Contains("Close the game") == true, "asked to close the game");
         Assert.Empty(Directory.EnumerateFiles(anna.Saves));
         anna.Play.Close();
         await anna.Until(world, Phase.Ready);
@@ -174,7 +174,7 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
         await ben.Friend.HandBack(shared, session, version.Id);
         await anna.Until(world, s => s.World is { Hosting: null } w && w.Head.Id == version.Id, "sees it");
         await anna.Ask(world, new Wish.Host());
-        Assert.Contains("Nothing was placed", (await anna.Until(world, Phase.Problem)).Message);
+        Assert.Contains("Nothing was placed", (await anna.Until(world, Phase.Problem)).Message?.ToString());
         Assert.Empty(Directory.EnumerateFileSystemEntries(anna.Saves));
         await anna.Ask(world, new Wish.HandBack());
         await anna.Quiet(world);
@@ -273,7 +273,7 @@ public sealed class ConnectionTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Friend.Delete($"/v1/groups/{group}/members/{ben.Friend.SteamId}");
         ben.Play.Close();
         ben.Cable.Plug();
-        Assert.Contains("kept on this PC", (await ben.Until(world, s => s.Message?.Contains("access") == true, "told")).Message);
+        Assert.Contains("kept on this PC", (await ben.Until(world, s => s.Message?.ToString().Contains("access") == true, "told")).Message?.ToString());
         Assert.Equal(TestFolder.Save(200, "ben"), File.ReadAllBytes(ben.InGame()));
     }
 
@@ -289,7 +289,7 @@ public sealed class ConnectionTests(Mongo mongo) : ScenarioTests(mongo)
         var device = (await ben.Friend.Get<System.Collections.Immutable.ImmutableList<Device>>("/v1/devices")).Single();
         await ben.Friend.Delete($"/v1/devices/{device.Id}");
         ben.Cable.Plug();
-        await Eventually(() => ben.Client.State.Problem == "Sign in again.", "asked to sign in");
+        await Eventually(() => ben.Client.State.Problem?.ToString() == "Sign in again.", "asked to sign in");
         Assert.True(ben.Status(world)!.HasUnsentSave);
     }
 }
@@ -304,7 +304,7 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         await ben.Ask(world, new Wish.TakeOver(ben.Status(world)!.World!.Hosting!.SessionId));
         await ben.Until(world, Phase.Ready);
         var status = await anna.Quiet(world);
-        Assert.Contains("Ben", status.Message);
+        Assert.Contains("Ben", status.Message?.ToString());
         Assert.Equal(Question.None, status.Question);
         Assert.Single(await anna.Friend.History(shared));
     }
@@ -318,10 +318,10 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         await Eventually(() => anna.Friend.History(shared).Result.Any(v => v.Progress == 260), "stored");
         await anna.Until(world, s => !s.HasUnsentSave && s.Question == Question.PushOrPull, "still asked");
         Assert.Equal(1, (await anna.Friend.History(shared)).Count(v => v.Kind == VersionKind.SideCopy));
-        Assert.Contains("Close", await anna.Client.Ask(world, new Wish.PushMine()));
+        Assert.Contains("Close", (await anna.Client.Ask(world, new Wish.PushMine()))?.ToString());
         anna.Play.Close();
         await Task.Delay(100);
-        Assert.Contains("Ben is hosting", await anna.Client.Ask(world, new Wish.PushMine()));
+        Assert.Contains("Ben is hosting", (await anna.Client.Ask(world, new Wish.PushMine()))?.ToString());
         Assert.True(File.Exists(anna.InGame())); // Stays while the choice is open.
 
         ben.Play.Close();
@@ -357,7 +357,7 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         var private_ = TestFolder.Save(3, "my new world", mark: 99);
         anna.Play.Save(anna.InGame(), private_);
         var status = await anna.Until(world, Question.IsItTheSharedWorld);
-        Assert.Contains("different world", status.Message);
+        Assert.Contains("different save", status.Message?.ToString());
         await Task.Delay(200);
         await IsHead(100, "start");
         await anna.Ask(world, new Wish.ItIsAnotherWorld());
@@ -381,8 +381,8 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         var half = TestFolder.Save(300, new string('x', 1000))[..700];
         anna.Play.Save(anna.InGame(), half);
         anna.Play.Close();
-        Assert.Contains("not complete", (await anna.Until(world, Question.ContinueWithLastSave)).Message);
-        Assert.Contains("not complete", await anna.Client.Ask(world, new Wish.ItIsTheSharedWorld()));
+        Assert.Contains("not complete", (await anna.Until(world, Question.ContinueWithLastSave)).Message?.ToString());
+        Assert.Contains("not complete", (await anna.Client.Ask(world, new Wish.ItIsTheSharedWorld()))?.ToString());
         await IsHead(200, "good");
         await anna.Ask(world, new Wish.ItIsAnotherWorld());
         await anna.Until(world, Phase.Ready);
@@ -408,7 +408,7 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Host(world);
         anna.Play.Start();
         anna.Save(50, "loaded an older backup");
-        Assert.Contains("older", (await anna.Until(world, Question.IsItTheSharedWorld)).Message);
+        Assert.Contains("older", (await anna.Until(world, Question.IsItTheSharedWorld)).Message?.ToString());
         await anna.Ask(world, new Wish.ItIsTheSharedWorld());
         await IsHead(50, "loaded an older backup");
     }
@@ -448,7 +448,7 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Ask(world, new Wish.HandBack());
         await anna.Quiet(world);
         TestFolder.Write(anna.InGame(), TestFolder.Save(100, "start"));
-        Assert.Contains("old copy", (await anna.Until(world, s => s.Message is not null, "warned")).Message);
+        Assert.Contains("old copy", (await anna.Until(world, s => s.Message is not null, "warned")).Message?.ToString());
         await anna.Host(world);
         Assert.Equal(["valley.2.save", "valley.save"], Directory.EnumerateFiles(anna.Saves).Select(Path.GetFileName).Order());
         await anna.Ask(world, new Wish.HandBack());
@@ -496,7 +496,7 @@ public sealed class InterruptionTests(Mongo mongo) : ScenarioTests(mongo)
         var notes = Path.Combine(anna.WorldFolder(world), "state.json");
         foreach (var file in new[] { notes, notes + ".bak" }) File.WriteAllText(file, "{");
         anna.StartApp();
-        Assert.Contains("damaged", (await anna.Until(world, Phase.Problem)).Message);
+        Assert.Contains("damaged", (await anna.Until(world, Phase.Problem)).Message?.ToString());
         Assert.NotNull(await anna.Client.Ask(world, new Wish.Host()));
         Assert.Equal("{", File.ReadAllText(notes));
         Assert.True(File.Exists(anna.InGame()));

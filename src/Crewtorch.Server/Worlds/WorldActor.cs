@@ -96,7 +96,7 @@ sealed class WorldActor : ReceiveActor
         {
             var same = existing.Doc.GroupId == m.Group
                 && existing.State.Handled.Any(h => h.Id == m.Request && h.By == m.By.Player && h.What == What(m));
-            return same ? existing.Doc : throw new ProblemException(409, Codes.WorldExists, "This world ID is already used.");
+            return same ? existing.Doc : throw new ProblemException(409, Codes.WorldExists, "This save ID is already used.");
         }
 
         if (await store.IsFull(m.Group)) throw GroupFull();
@@ -283,7 +283,7 @@ sealed class WorldGateway(IRequiredActor<WorldsActor> worlds, Views views)
         }
         catch (AskTimeoutException)
         {
-            throw new ProblemException(503, Codes.TryAgain, "The server is still busy with this world. Try again.");
+            throw new ProblemException(503, Codes.TryAgain, "The server is still busy with this save. Try again.");
         }
     }
 
@@ -297,17 +297,17 @@ sealed class WorldGateway(IRequiredActor<WorldsActor> worlds, Views views)
     {
         var (status, title) = refusal.Code switch
         {
-            RefusalCode.AlreadyHosted => (409, "Somebody is hosting this world."),
+            RefusalCode.AlreadyHosted => (409, "Somebody is hosting this save."),
             RefusalCode.HostBusy => (409, "The host is still busy."),
             RefusalCode.HostUnknown => (409, "The server has just started and does not know yet what the host is doing. Try again shortly."),
-            RefusalCode.NotHosting => (409, "You are no longer hosting this world."),
+            RefusalCode.NotHosting => (409, "You are no longer hosting this save."),
             RefusalCode.SessionChanged => (409, "The host has changed."),
-            RefusalCode.HeadMoved => (409, "The world has moved on."),
+            RefusalCode.HeadMoved => (409, "There is a newer version of this save."),
             RefusalCode.LastVersionMissing => (409, "The last save has not arrived yet."),
             RefusalCode.NotAdmin => (403, "Only an admin can do this."),
             RefusalCode.VersionNotFound => (404, "This version no longer exists."),
-            RefusalCode.NotASideCopy => (409, "This version is not a side copy."),
-            RefusalCode.IsHead => (409, "This is the current version of the world."),
+            RefusalCode.NotASideCopy => (409, "This version was continued already."),
+            RefusalCode.IsHead => (409, "This is the current version of the save."),
             RefusalCode.RequestIdReused => (409, "This request ID was already used for something else."),
             RefusalCode.VersionExists => (409, "This version ID is already used."),
             _ => (409, "This is not possible."),

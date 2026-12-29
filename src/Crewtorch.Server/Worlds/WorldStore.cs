@@ -72,7 +72,7 @@ sealed class WorldStore(Database db, ChunkStore chunks, ServerSettings settings,
             // Never remove the version here: another attempt of the same request may have stored the world with it.
             // If nobody did, cleanup finds the version later.
             throw await db.Worlds.Find(w => w.Id == world.Id).AnyAsync()
-                ? new ProblemException(503, Codes.TryAgain, "The world was stored by another request. Try again.")
+                ? new ProblemException(503, Codes.TryAgain, "The save was stored by another request. Try again.")
                 : NameTaken();
         }
     }
@@ -82,7 +82,7 @@ sealed class WorldStore(Database db, ChunkStore chunks, ServerSettings settings,
         try
         {
             var result = await db.Worlds.ReplaceOneAsync(w => w.Id == world.Id && w.Revision == expectedRevision, world);
-            if (result.MatchedCount == 0) throw new ProblemException(503, Codes.TryAgain, "The world was changed elsewhere. Try again.");
+            if (result.MatchedCount == 0) throw new ProblemException(503, Codes.TryAgain, "The save was changed elsewhere. Try again.");
         }
         catch (MongoWriteException e) when (e.IsDuplicateKey())
         {
@@ -93,7 +93,7 @@ sealed class WorldStore(Database db, ChunkStore chunks, ServerSettings settings,
     public async Task Delete(WorldDoc world)
     {
         var result = await db.Worlds.DeleteOneAsync(w => w.Id == world.Id && w.Revision == world.Revision);
-        if (result.DeletedCount == 0) throw new ProblemException(503, Codes.TryAgain, "The world was changed elsewhere. Try again.");
+        if (result.DeletedCount == 0) throw new ProblemException(503, Codes.TryAgain, "The save was changed elsewhere. Try again.");
     }
 
     public Task RemoveVersion(VersionId version) => chunks.RemoveVersion(version.Value, null, default);

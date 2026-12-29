@@ -190,6 +190,11 @@ sealed class TestPc : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopApp();
-        Directory.Delete(Root, true);
+        for (var attempt = 0; ; attempt++)
+        {
+            try { Directory.Delete(Root, true); return; }
+            // A look at a save that was under way when the app stopped still has its copy open for a moment.
+            catch (Exception e) when (attempt < 50 && e is (IOException or UnauthorizedAccessException)) { await Task.Delay(20); }
+        }
     }
 }

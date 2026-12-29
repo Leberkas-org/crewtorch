@@ -221,8 +221,8 @@ public sealed class FollowerTests : IDisposable
     }
 
     [Theory]
-    [InlineData(200, "flower_hill", 7, "different world")]
-    [InlineData(200, "valley", 8, "different world")]
+    [InlineData(200, "flower_hill", 7, "different save")]
+    [InlineData(200, "valley", 8, "different save")]
     [InlineData(50, "valley", 7, "older")]
     public void Another_world_in_the_slot_is_doubtful(uint tick, string site, ulong mark, string reason)
     {

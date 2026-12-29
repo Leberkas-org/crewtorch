@@ -131,6 +131,6 @@ static class GroupRoutes
         if ((await db.Groups.UpdateOneAsync(filter, change, options)).MatchedCount > 0) return;
 
         var isMember = await db.Groups.Find(g => g.Id == group && g.Members.Any(m => m.SteamId == id)).AnyAsync();
-        throw isMember ? new ProblemException(409, Codes.LastAdmin, "The group needs another admin first.") : ProblemException.NotFound();
+        throw isMember ? new ProblemException(409, Codes.LastAdmin, "The crew needs another admin first.") : ProblemException.NotFound();
     }
 }

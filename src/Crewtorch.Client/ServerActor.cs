@@ -16,7 +16,7 @@ sealed record ServerParts(
 /// <summary>Keeps what the server said last, and one <see cref="SharedWorldActor"/> per world of a known game.</summary>
 sealed class ServerActor : ReceiveActor, IWithTimers
 {
-    public sealed record Line(bool IsOnline, string? Problem);
+    public sealed record Line(bool IsOnline, Sentence? Problem);
     public sealed record ForWorld(Guid World, object Message);
 
     sealed record ReadAgain(Guid World);
@@ -27,7 +27,7 @@ sealed class ServerActor : ReceiveActor, IWithTimers
     readonly Dictionary<Guid, IActorRef> actors = [];
     readonly Dictionary<Guid, World> worlds = [];
     /// <summary>Worlds whose notes cannot be read, and why. Nothing of them may be touched.</summary>
-    readonly Dictionary<Guid, string> unreadable = [];
+    readonly Dictionary<Guid, Sentence> unreadable = [];
     ClientState state = ClientState.Start;
     bool hasSnapshot;
 
@@ -85,14 +85,13 @@ sealed class ServerActor : ReceiveActor, IWithTimers
         Receive<ForWorld>(m =>
         {
             if (actors.TryGetValue(m.World, out var actor)) actor.Forward(m.Message);
-            else Sender.Tell(new SharedWorldActor.Answer("This world is not known, or this app does not support its game yet."));
+            else Sender.Tell(new SharedWorldActor.Answer(new(Say.UnknownWorld)));
         });
     }
 
     readonly Dictionary<Guid, NewerProgressExists> newer = [];
 
-    static string Newer(NewerProgressExists m) =>
-        $"{m.Player.DisplayName ?? m.Player.SteamId} has a save of this world with progress of their own. Agree with them before you play on.";
+    static Sentence Newer(NewerProgressExists m) => new(Say.FriendHasProgress, m.Player.DisplayName ?? m.Player.SteamId);
 
     protected override void PreStart()
     {
@@ -109,11 +108,11 @@ sealed class ServerActor : ReceiveActor, IWithTimers
         }
         catch (InvalidDataException)
         {
-            unreadable[id] = $"The notes about this world on this PC are damaged. Nothing was changed. Its files are in {folder.WorldFolder(id)}.";
+            unreadable[id] = new(Say.NotesDamaged, folder.WorldFolder(id));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            unreadable[id] = $"The notes about this world cannot be read right now: {e.Message}";
+            unreadable[id] = new(Say.NotesUnreadable, e.Message);
             Timers.StartSingleTimer(id, new ReadAgain(id), TimeSpan.FromSeconds(2));
         }
     }
@@ -133,7 +132,7 @@ sealed class ServerActor : ReceiveActor, IWithTimers
         }
         if (worlds.TryGetValue(id, out var world) && !actors.ContainsKey(id)) Start(new Notes(id, world.GroupId, world.Game));
         if (actors.ContainsKey(id)) Tell(id);
-        else if (world is not null) Publish(state with { Worlds = state.Worlds.SetItem(id, new(id, world.GroupId, world, Phase.Idle, false, "This app does not support this game yet.")) });
+        else if (world is not null) Publish(state with { Worlds = state.Worlds.SetItem(id, new(id, world.GroupId, world, Phase.Idle, false, new Sentence(Say.UnknownGame))) });
         else Publish(state with { Worlds = state.Worlds.Remove(id) });
     }
 

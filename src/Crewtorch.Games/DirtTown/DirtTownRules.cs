@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Crewtorch.Core;
 
 namespace Crewtorch.Games.DirtTown;
 
@@ -14,6 +15,9 @@ namespace Crewtorch.Games.DirtTown;
 public sealed partial class DirtTownRules : IGameRules
 {
     const int LongestSitePath = 512, LongestEnd = 8 * 1024;
+
+    // The game writes it into its log.
+    const double TicksPerSecond = 60;
 
     // Other versions could end differently. For them it is only reported, so that a game update does not stop everything.
     const uint VersionWithKnownEnd = 41;
@@ -76,12 +80,15 @@ public sealed partial class DirtTownRules : IGameRules
     public bool IsSameWorld(SaveInfo known, SaveInfo now) =>
         now.Kind == known.Kind && now.Mark == known.Mark && now.Progress >= known.Progress;
 
-    public string HowToLoad(string fileName, SaveInfo info, DateTimeOffset savedAt)
+    public Sentence HowToLoad(string fileName, SaveInfo info, DateTimeOffset savedAt)
     {
         var slot = SlotName().Match(fileName).Groups["slot"].Value;
-        var entry = slot.Length == 0 ? $"the first {info.Title} entry" : $"{info.Title} entry number {slot}";
-        return $"Load {entry}, saved {savedAt.ToLocalTime():g} ({fileName}).";
+        return slot.Length == 0
+            ? new(DirtTownSentences.LoadFirst, info.Title, savedAt.ToLocalTime(), fileName)
+            : new(DirtTownSentences.LoadNumber, info.Title, slot, savedAt.ToLocalTime(), fileName);
     }
+
+    public TimeSpan Played(long progress) => TimeSpan.FromSeconds(progress / TicksPerSecond);
 
     public IGameLog CreateLog() => new DirtTownLog();
 

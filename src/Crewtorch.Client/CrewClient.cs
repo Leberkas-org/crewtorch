@@ -101,7 +101,7 @@ public sealed class AccountFolder(string root)
 
 /// <summary>Everything the player sees. A new one is made for every change.</summary>
 public sealed record ClientState(
-    bool IsOnline, string? Problem, ImmutableList<Group> Groups, ImmutableDictionary<Guid, WorldStatus> Worlds, bool HasSnapshot = false)
+    bool IsOnline, Sentence? Problem, ImmutableList<Group> Groups, ImmutableDictionary<Guid, WorldStatus> Worlds, bool HasSnapshot = false)
 {
     public static readonly ClientState Start = new(false, null, [], ImmutableDictionary<Guid, WorldStatus>.Empty);
 }
@@ -145,7 +145,7 @@ public sealed class CrewClient : IAsyncDisposable
     }
 
     /// <returns>Null, or why it is not possible.</returns>
-    public async Task<string?> Ask(Guid world, Wish wish) =>
+    public async Task<Sentence?> Ask(Guid world, Wish wish) =>
         (await server.Ask<SharedWorldActor.Answer>(new ServerActor.ForWorld(world, new SharedWorldActor.Ask(wish)), TimeSpan.FromSeconds(30))).Problem;
 
     /// <summary>Uploads a copy of a private save as a new shared world. The original stays where it is.</summary>
@@ -155,7 +155,7 @@ public sealed class CrewClient : IAsyncDisposable
         try
         {
             if (SaveFiles.CopyUnchanged(save.Path, copy) is null || game.Read(copy) is not { } info)
-                throw new UnexpectedFileException("The save is being changed right now. Close the game and try again.");
+                throw new UnexpectedFileException(new(Say.SaveIsChanging));
             var entry = Transfers.Describe(copy, game.Rules.SharedFileName(info));
             await new Transfers(system.Materializer()).Upload(Api, group, copy, entry, progress, stop);
             var build = watchFor(game).InstalledBuild ?? "";

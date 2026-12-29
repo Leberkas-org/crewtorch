@@ -1,3 +1,4 @@
+using Crewtorch.Core;
 using System.Security.Cryptography;
 
 namespace Crewtorch.Client.Files;
@@ -13,7 +14,10 @@ public sealed record Stamp(long Size, DateTimeOffset ModifiedAt)
 }
 
 /// <summary>A file was not what the app had noted about it, so it was left alone.</summary>
-public sealed class UnexpectedFileException(string message) : Exception(message);
+public sealed class UnexpectedFileException(Sentence sentence) : Exception(sentence.ToString())
+{
+    public Sentence Sentence => sentence;
+}
 
 /// <param name="checkpoint">Called after every single step. Tests stop here to imitate a power cut.</param>
 public sealed class SaveFiles(Action<string>? checkpoint = null)
@@ -53,7 +57,7 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
         if (File.Exists(target))
         {
             // Only possible when an earlier attempt got this far: the name was free when it was chosen.
-            if (!Has(target, hash)) throw new UnexpectedFileException($"There is already another file named {Path.GetFileName(target)}.");
+            if (!Has(target, hash)) throw new UnexpectedFileException(new(Say.NameTaken, Path.GetFileName(target)));
         }
         else
         {
@@ -76,18 +80,18 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
         RefuseLinks(source);
         if (File.Exists(source))
         {
-            if (!Has(source, hash)) throw new UnexpectedFileException($"{Path.GetFileName(source)} has changed.");
+            if (!Has(source, hash)) throw new UnexpectedFileException(new(Say.FileChanged, Path.GetFileName(source)));
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             var temporary = target + ".tmp";
             CopyChecked(source, temporary, hash);
             Did("copied into the library");
             File.Move(temporary, target, overwrite: true);
             Did("complete in the library");
-            if (!Has(source, hash)) throw new UnexpectedFileException($"{Path.GetFileName(source)} has changed.");
+            if (!Has(source, hash)) throw new UnexpectedFileException(new(Say.FileChanged, Path.GetFileName(source)));
             File.Delete(source);
             Did("removed from the game folder");
         }
-        else if (!Has(target, hash)) throw new UnexpectedFileException($"{Path.GetFileName(source)} is gone.");
+        else if (!Has(target, hash)) throw new UnexpectedFileException(new(Say.FileGone, Path.GetFileName(source)));
     }
 
     /// <returns>The hash, or null when the file changed while it was copied. The target exists only when there is a hash.</returns>
@@ -140,7 +144,7 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
     {
         try
         {
-            if (CopyUnchanged(source, target) != hash) throw new UnexpectedFileException($"{Path.GetFileName(source)} is not complete.");
+            if (CopyUnchanged(source, target) != hash) throw new UnexpectedFileException(new(Say.FileIncomplete, Path.GetFileName(source)));
         }
         catch
         {
@@ -154,6 +158,6 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
     {
         var folder = Path.GetDirectoryName(path)!;
         if (new DirectoryInfo(folder).LinkTarget is not null || new FileInfo(path).LinkTarget is not null)
-            throw new UnexpectedFileException($"{path} leads through a link.");
+            throw new UnexpectedFileException(new(Say.FolderIsLink, path));
     }
 }

@@ -48,7 +48,7 @@ public sealed class Transfers(IMaterializer streams)
                 while (length < data.Length)
                 {
                     var read = await RandomAccess.ReadAsync(file, data.AsMemory(length), offset + length, stop);
-                    if (read == 0) throw new UnexpectedFileException("The copy of the save was cut off.");
+                    if (read == 0) throw new UnexpectedFileException(new(Say.CopyCutOff));
                     length += read;
                 }
                 await api.PutChunk(group, part.hash, data, stop);
@@ -77,7 +77,7 @@ public sealed class Transfers(IMaterializer streams)
                     }), streams));
                 file.Flush(flushToDisk: true);
             }
-            if (!SaveFiles.Has(part, entry.Sha256)) throw new ServerUnreachableException("The download was damaged.");
+            if (!SaveFiles.Has(part, entry.Sha256)) throw new ServerUnreachableException(new(Say.DownloadDamaged));
             File.Move(part, path, overwrite: true);
         }
         finally

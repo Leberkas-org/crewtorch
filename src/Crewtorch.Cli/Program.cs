@@ -11,21 +11,21 @@ const string Help = """
 
       sign-in <server address>     Sign in with Steam in the browser
       sign-out                     Forget this device
-      worlds                       List groups and worlds
-      create-group <name>          Create a group
-      invite <group>               Create an invite link
-      join <invite link>           Join a group
-      add <group> <file> <name>    Share a copy of a private save
-      history <world>              List the versions of a world
-      host <world>                 Host a world until it is handed back
-      take-over <world>            Host a world whose host is gone
-      hand-back <world>            Hand a world back once everything is uploaded
-      push <world>                 Make your side copy the current version
-      pull <world>                 Keep the current version, yours stays as a side copy
-      restore <world> <version>    Make an old version the current one
+      saves                        List crews and their saves
+      create-crew <name>           Create a crew
+      invite <crew>                Create an invite link
+      join <invite link>           Join a crew
+      share <crew> <file> <name>   Share a copy of a private save
+      history <save>               List the versions of a save
+      host <save>                  Host until you stop hosting
+      take-over <save>             Host a save whose host is gone
+      stop-hosting <save>          Stop hosting once everything is uploaded
+      use-mine <save>              Continue with your version
+      use-theirs <save>            Continue with the other version, yours stays in the history
+      restore <save> <version>     Make an old version the current one
       watch                        Finish what was interrupted
 
-    <world> and <group> are a name or an ID. While hosting, type "back" to hand the world back.
+    <save> and <crew> are a name or an ID. While hosting, type "stop" to stop hosting.
     Stopping with Ctrl+C loses nothing: "watch" or "host" continues later.
     """;
 
@@ -76,7 +76,7 @@ async Task<int> Run()
             if ((await api.Devices(stop.Token)).Find(d => d.IsThisDevice) is { } device) await api.RemoveDevice(device.Id, stop.Token);
             folder.ForgetAccount();
             return 0;
-        case ["worlds"]:
+        case ["saves"]:
             foreach (var group in await api.Groups(stop.Token))
             {
                 Console.WriteLine($"{group.Name}  ({string.Join(", ", group.Members.Select(m => Name(m.Player)))})");
@@ -85,7 +85,7 @@ async Task<int> Run()
                         + (world.Hosting is { } h ? $"{Name(h.Host)}: {h.Activity}" : "free"));
             }
             return 0;
-        case ["create-group", var name]:
+        case ["create-crew", var name]:
             Console.WriteLine((await api.CreateGroup(name, stop.Token)).Id);
             return 0;
         case ["invite", var name]:
@@ -105,7 +105,7 @@ async Task<int> Run()
             await api.Restore(old.GroupId, old.Id, id, new(Guid.NewGuid(), old.Head.Id, Guid.NewGuid()), stop.Token);
             Console.WriteLine("Restored.");
             return 0;
-        case ["add", ..] or ["host", _] or ["take-over", _] or ["hand-back", _] or ["push", _] or ["pull", _] or ["watch"]:
+        case ["share", ..] or ["host", _] or ["take-over", _] or ["stop-hosting", _] or ["use-mine", _] or ["use-theirs", _] or ["watch"]:
             await using (var client = new CrewClient(folder, api, me.Player, games: FindGame)) return await Work(client, api);
         default:
             await Console.Error.WriteLineAsync(Help);
@@ -115,7 +115,7 @@ async Task<int> Run()
 
 async Task<int> Work(CrewClient client, ServerApi api)
 {
-    if (args is ["add", var into, var path, var title])
+    if (args is ["share", var into, var path, var title])
     {
         path = Path.GetFullPath(path);
         var game = Games().FirstOrDefault(g => g.Read(path) is not null) ?? throw new Stop("This is not a save of a supported game.");
@@ -136,25 +136,25 @@ async Task<int> Work(CrewClient client, ServerApi api)
 
     var world = Guid.TryParse(args[1], out var id) ? id : (await FindWorld(api, args[1])).Id;
     while (!client.State.HasSnapshot || !client.State.Worlds.ContainsKey(world)) await Task.Delay(50, stop.Token);
-    WorldStatus Now() => client.State.Worlds.GetValueOrDefault(world) ?? throw new Stop("This world is no longer there.");
+    WorldStatus Now() => client.State.Worlds.GetValueOrDefault(world) ?? throw new Stop("This save is no longer there.");
 
     Wish? wish = args[0] switch
     {
         "host" => Now().IsMine ? null : new Wish.Host(),
-        "take-over" => new Wish.TakeOver(Now().World?.Hosting?.SessionId ?? throw new Stop("Nobody is hosting this world.")),
-        "hand-back" => new Wish.HandBack(),
-        "push" => new Wish.PushMine(),
+        "take-over" => new Wish.TakeOver(Now().World?.Hosting?.SessionId ?? throw new Stop("Nobody is hosting this save.")),
+        "stop-hosting" => new Wish.HandBack(),
+        "use-mine" => new Wish.PushMine(),
         _ => new Wish.PullTheirs(),
     };
     // The answer to the push or pull is only known once the notes about the open choice were compared with the files.
     for (var attempt = 0; wish is not null; attempt++)
     {
         if (await client.Ask(world, wish) is not { } no) break;
-        if (args[0] is not ("push" or "pull") || attempt == 25) throw new Stop(no);
+        if (args[0] is not ("use-mine" or "use-theirs") || attempt == 25) throw new Stop(no.ToString());
         await Task.Delay(200, stop.Token);
     }
 
-    // Everything typed is a command for this world.
+    // Everything typed is a command for this save.
     using var typing = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
     _ = Task.Run(async () =>
     {
@@ -162,17 +162,17 @@ async Task<int> Work(CrewClient client, ServerApi api)
         {
             Wish? typed = line.Trim() switch
             {
-                "back" => new Wish.HandBack(),
-                "stay" => new Wish.KeepHosting(),
-                "push" => new Wish.PushMine(),
-                "pull" => new Wish.PullTheirs(),
+                "stop" => new Wish.HandBack(),
+                "keep" => new Wish.KeepHosting(),
+                "mine" => new Wish.PushMine(),
+                "theirs" => new Wish.PullTheirs(),
                 "ok" => Now().Question == Question.StopFollowing ? new Wish.StopFollowing() : new Wish.ItIsAnotherWorld(),
                 "yes" => Now().Question == Question.PlaceInOlderGame ? new Wish.PlaceInOlderGame()
                     : Now().Question == Question.OfferLibraryCopy ? new Wish.UploadLibraryCopy() : new Wish.ItIsTheSharedWorld(),
                 "no" => Now().Question == Question.OfferLibraryCopy ? new Wish.ForgetLibraryCopy() : new Wish.ItIsAnotherWorld(),
                 _ => null,
             };
-            var problem = typed is null ? "Known words: back, stay, push, pull, yes, no, ok" : await client.Ask(world, typed);
+            var problem = typed is null ? "Known words: stop, keep, mine, theirs, yes, no, ok" : (await client.Ask(world, typed))?.ToString();
             if (problem is not null) Console.WriteLine(problem);
         }
     }, typing.Token);
@@ -200,13 +200,13 @@ IReadOnlyList<Game> Games() => Environment.GetEnvironmentVariable("CREWTORCH_GAM
 Game? FindGame(string id) => Games().FirstOrDefault(g => g.Id == id);
 
 async Task<Group> FindGroup(ServerApi api, string name) =>
-    Single((await api.Groups(stop.Token)).Where(g => g.Id.ToString() == name || string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase)), "group", name);
+    Single((await api.Groups(stop.Token)).Where(g => g.Id.ToString() == name || string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase)), "crew", name);
 
 async Task<World> FindWorld(ServerApi api, string name)
 {
     var all = new List<World>();
     foreach (var group in await api.Groups(stop.Token)) all.AddRange(await api.Worlds(group.Id, stop.Token));
-    return Single(all.Where(w => w.Id.ToString() == name || string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase)), "world", name);
+    return Single(all.Where(w => w.Id.ToString() == name || string.Equals(w.Name, name, StringComparison.OrdinalIgnoreCase)), "save", name);
 }
 
 static T Single<T>(IEnumerable<T> found, string what, string name) => found.Take(2).ToList() switch
@@ -232,14 +232,14 @@ sealed class Printer
         lock (gate)
         {
             if (online != state.IsOnline && (state.IsOnline || online is not null || state.Problem is not null))
-                Console.WriteLine(state.IsOnline ? "Connected." : state.Problem ?? "Not connected.");
+                Console.WriteLine(state.IsOnline ? "Connected." : state.Problem?.ToString() ?? "Not connected.");
             online = state.IsOnline;
             foreach (var world in state.Worlds.Values.Where(w => w.IsMine || w.HasUnsentSave || w.Message is not null || w.Phase != Phase.Idle || last.ContainsKey(w.WorldId)))
             {
                 var choice = world.Question switch
                 {
-                    Question.PushOrPull => " Type push or pull.",
-                    Question.IsItTheSharedWorld => " Is it still the shared world? Type yes or no.",
+                    Question.PushOrPull => " Type mine or theirs.",
+                    Question.IsItTheSharedWorld => " Is it still the shared save? Type yes or no.",
                     Question.ContinueWithLastSave => " Type ok to go on with the last complete save. The broken file stays in the game folder.",
                     Question.StopFollowing => " Type ok to stop sharing. The save stays in the game folder of this PC.",
                     Question.PlaceInOlderGame => "It was saved by a newer version of the game. Update the game, or type yes to go on anyway.",

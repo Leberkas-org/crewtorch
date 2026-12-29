@@ -1,12 +1,13 @@
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading.Channels;
+using Crewtorch.Core;
 using Crewtorch.Protocol;
 
 namespace Crewtorch.Client.Server;
 
 /// <summary>Keeps the live connection open and reconnects with growing pauses.</summary>
-public sealed class LiveLine(ServerApi api, Action<LiveMessage> received, Action<bool, string?> connected, TimeProvider clock)
+public sealed class LiveLine(ServerApi api, Action<LiveMessage> received, Action<bool, Sentence?> connected, TimeProvider clock)
 {
     static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(1), LongestPause = TimeSpan.FromSeconds(30), Silence = TimeSpan.FromSeconds(90);
     readonly Channel<LiveMessage> outgoing = Channel.CreateBounded<LiveMessage>(new BoundedChannelOptions(64) { FullMode = BoundedChannelFullMode.DropOldest });
@@ -21,7 +22,7 @@ public sealed class LiveLine(ServerApi api, Action<LiveMessage> received, Action
         var pause = FirstPause;
         while (!stop.IsCancellationRequested)
         {
-            string? why = null;
+            Sentence? why = null;
             var wasConnected = false;
             try
             {
@@ -45,13 +46,13 @@ public sealed class LiveLine(ServerApi api, Action<LiveMessage> received, Action
             catch (Exception e) when (e is WebSocketException or IOException or HttpRequestException or JsonException or InvalidOperationException
                 || (e is OperationCanceledException && !stop.IsCancellationRequested))
             {
-                why = "The server cannot be reached.";
+                why = new(Say.ServerUnreachable);
             }
             catch (OperationCanceledException)
             {
                 break;
             }
-            if (!wasConnected && await IsRefused(stop)) why = "Sign in again.";
+            if (!wasConnected && await IsRefused(stop)) why = new(Say.SignInAgain);
             connected(false, why);
             try
             {

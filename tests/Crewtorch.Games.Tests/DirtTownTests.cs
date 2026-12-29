@@ -103,11 +103,14 @@ public sealed class DirtTownTests : IDisposable
     public void Only_names_of_the_game_are_accepted(string name, bool accepted) => Assert.Equal(accepted, game.Rules.IsSaveFileName(name));
 
     [Fact]
+    public void Sixty_ticks_are_one_second() => Assert.Equal(TimeSpan.FromHours(2), game.Rules.Played(2 * 60 * 60 * 60));
+
+    [Fact]
     public void Player_is_told_which_entry_to_load()
     {
         var info = Read(Save())!;
-        Assert.Contains("first Valley entry", game.Rules.HowToLoad("valley.save", info, DateTimeOffset.Now));
-        Assert.Contains("Valley entry number 2", game.Rules.HowToLoad("valley.2.save", info, DateTimeOffset.Now));
+        Assert.Contains("first Valley entry", game.Rules.HowToLoad("valley.save", info, DateTimeOffset.Now).ToString());
+        Assert.Contains("Valley entry number 2", game.Rules.HowToLoad("valley.2.save", info, DateTimeOffset.Now).ToString());
     }
 
     [Fact]

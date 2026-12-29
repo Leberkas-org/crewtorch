@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
+using Crewtorch.Core;
 using Crewtorch.Protocol;
 
 namespace Crewtorch.Client.Server;
@@ -15,7 +16,10 @@ public sealed class RefusedException(Problem problem) : Exception(problem.Title)
 }
 
 /// <summary>There was no usable answer. The same request can be sent again.</summary>
-public sealed class ServerUnreachableException(string message, Exception? inner = null) : Exception(message, inner);
+public sealed class ServerUnreachableException(Sentence sentence, Exception? inner = null) : Exception(sentence.ToString(), inner)
+{
+    public Sentence Sentence => sentence;
+}
 
 /// <summary>One server, one signed-in device.</summary>
 public sealed class ServerApi : IDisposable
@@ -141,7 +145,7 @@ public sealed class ServerApi : IDisposable
             }
             catch (JsonException e)
             {
-                throw new ServerUnreachableException("The answer did not come from a Crewtorch server.", e);
+                throw new ServerUnreachableException(new(Say.NotACrewtorchServer), e);
             }
         }
     }
@@ -160,12 +164,12 @@ public sealed class ServerApi : IDisposable
                     && JsonSerializer.Deserialize(await response.Content.ReadAsByteArrayAsync(stop), ProtocolJson.Default.Problem) is { } problem
                     && response.StatusCode is not (HttpStatusCode.ServiceUnavailable or HttpStatusCode.InternalServerError or HttpStatusCode.TooManyRequests))
                     throw new RefusedException(problem);
-                throw new ServerUnreachableException($"The server answered with {(int)response.StatusCode}.");
+                throw new ServerUnreachableException(new(Say.ServerTrouble), new HttpRequestException(null, null, response.StatusCode));
             }
         }
         catch (Exception e) when (e is HttpRequestException or IOException or JsonException || (e is OperationCanceledException && !stop.IsCancellationRequested))
         {
-            throw new ServerUnreachableException("The server cannot be reached.", e);
+            throw new ServerUnreachableException(new(Say.ServerUnreachable), e);
         }
     }
 }

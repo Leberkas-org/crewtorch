@@ -1,3 +1,4 @@
+using Crewtorch.Core;
 using Crewtorch.Protocol;
 
 namespace Crewtorch.Client.Worlds;
@@ -6,9 +7,9 @@ namespace Crewtorch.Client.Worlds;
 public abstract record NextStep
 {
     /// <summary>Nothing can be done until something changes.</summary>
-    public sealed record Wait(string? For = null) : NextStep;
+    public sealed record Wait(Sentence? For = null) : NextStep;
     public sealed record SendRequest(Request Request) : NextStep;
-    public sealed record GiveUpRequest(string Why) : NextStep;
+    public sealed record GiveUpRequest(Sentence Why) : NextStep;
     public sealed record Download(Guid VersionId) : NextStep;
     public sealed record Place : NextStep;
     public sealed record AskAboutOlderGame : NextStep;
@@ -55,8 +56,8 @@ public static class Planner
             // Once the file is there, the game may have loaded it, and then it must be followed.
             return s.SlotIsUsed ? new NextStep.Place()
                 : n.HandBack ? new NextStep.UndoPlacing()
-                : s.GameRuns ? new NextStep.Wait("Close the game to finish placing the world.") : new NextStep.Place();
-        if (n.Step == FileStep.MovingOut) return s.GameRuns ? new NextStep.Wait("Close the game to finish moving the world.") : new NextStep.MoveOut();
+                : s.GameRuns ? new NextStep.Wait(new(Say.CloseToPlace)) : new NextStep.Place();
+        if (n.Step == FileStep.MovingOut) return s.GameRuns ? new NextStep.Wait(new(Say.CloseToMove)) : new NextStep.MoveOut();
 
         if (n.Pending is { } pending) return ForRequest(s, pending);
 
@@ -76,15 +77,15 @@ public static class Planner
         // A decision is open: everything stays where it is.
         if (n.Choice is not null || n.Doubt is not null || !n.Queue.IsEmpty) return new NextStep.Wait();
         if (n.Placed is null) return new NextStep.Wait();
-        return s.GameRuns ? new NextStep.Wait("This is no longer the shared world. Close the game.")
+        return s.GameRuns ? new NextStep.Wait(new(Say.NoLongerShared))
             : s.IsSettled ? new NextStep.MoveOut()
             : new NextStep.Wait();
     }
 
     static NextStep ForRequest(Situation s, Request pending)
     {
-        if (s.IsRemoved) return new NextStep.GiveUpRequest("You no longer have access to this world.");
-        if (!s.IsOnline) return new NextStep.Wait("Waiting for the server.");
+        if (s.IsRemoved) return new NextStep.GiveUpRequest(new(Say.NoAccess));
+        if (!s.IsOnline) return new NextStep.Wait(new(Say.WaitingForServer));
         if (pending is Request.Take or Request.Replace)
         {
             var (session, askedAt) = pending is Request.Take take ? (take.SessionId, take.AskedAt)
@@ -92,10 +93,10 @@ public static class Planner
             // It may have worked without the answer arriving. Then asking again returns that answer.
             if (s.World?.Hosting?.SessionId != session)
             {
-                if (s.Now - askedAt > HostingPatience) return new NextStep.GiveUpRequest("The server did not answer in time. Click Host again if you still want to.");
+                if (s.Now - askedAt > HostingPatience) return new NextStep.GiveUpRequest(new(Say.NoAnswerInTime));
                 // Hosting ends with a new library copy, so the old one must not be the only one of its kind.
-                if (s.Library == LibraryCheck.Unknown) return new NextStep.Wait("Checking that the server has your last save.");
-                if (s.Library == LibraryCheck.Lost) return new NextStep.GiveUpRequest("Decide first what happens with the save the server does not know.");
+                if (s.Library == LibraryCheck.Unknown) return new NextStep.Wait(new(Say.CheckingLastSave));
+                if (s.Library == LibraryCheck.Lost) return new NextStep.GiveUpRequest(new(Say.DecideAboutUnknownSave));
             }
         }
         if (pending is Request.Return back && s.Notes.Placed is not null)
@@ -108,8 +109,8 @@ public static class Planner
 
     static NextStep? ForUpload(Situation s, Outgoing first)
     {
-        if (s.IsRemoved) return new NextStep.Wait("You no longer have access to this world. Your save is kept on this PC.");
-        if (!s.IsOnline || s.World is not { } world) return new NextStep.Wait("Your save is uploaded as soon as the server can be reached.");
+        if (s.IsRemoved) return new NextStep.Wait(new(Say.NoAccessSaveKept));
+        if (!s.IsOnline || s.World is not { } world) return new NextStep.Wait(new(Say.UploadedWhenOnline));
         if (first.RequestId is not null) return new NextStep.Upload(first);
 
         var isHost = s.Notes.SessionId is { } mine && world.Hosting?.SessionId == mine;
@@ -130,15 +131,15 @@ public static class Planner
             {
                 if (n.HandBack) return Return(s, session);
                 if (!n.PlaceInOlderGame && Games.SteamLibrary.IsOlder(s.InstalledBuild, incoming.GameBuild)) return new NextStep.AskAboutOlderGame();
-                return s.GameRuns ? new NextStep.Wait("Close the game, so the world can be placed.") : new NextStep.Place();
+                return s.GameRuns ? new NextStep.Wait(new(Say.CloseBeforePlacing)) : new NextStep.Place();
             }
             if (n.HandBack) return Return(s, session);
-            return s.IsOnline && n.Wanted is { } wanted ? new NextStep.Download(wanted) : new NextStep.Wait("Waiting for the server.");
+            return s.IsOnline && n.Wanted is { } wanted ? new NextStep.Download(wanted) : new NextStep.Wait(new(Say.WaitingForServer));
         }
         if (!n.HandBack || s.GameRuns || !s.IsSettled || !n.Queue.IsEmpty) return new NextStep.Wait();
         return Return(s, session);
     }
 
     static NextStep Return(Situation s, Guid session) =>
-        s.IsOnline ? new NextStep.AskToHandBack(session, s.Notes.BasedOn!.Value) : new NextStep.Wait("The world is handed back as soon as the server can be reached.");
+        s.IsOnline ? new NextStep.AskToHandBack(session, s.Notes.BasedOn!.Value) : new NextStep.Wait(new(Say.EndsWhenOnline));
 }

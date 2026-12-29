@@ -29,7 +29,7 @@ var group = await anna.Api.CreateGroup("Handovers " + seed);
 await anna.Api.AddMember(group.Id, ben.Player.Value.ToString(CultureInfo.InvariantCulture));
 var start = Path.Combine(root, "start.save");
 File.WriteAllBytes(start, FakeGame.Content(1, random));
-var worldId = Guid.Parse((await anna.Run("add", group.Id.ToString(), start, "World")).Trim().Split(' ', '\n')[^1]);
+var worldId = Guid.Parse((await anna.Run("share", group.Id.ToString(), start, "World")).Trim().Split(' ', '\n')[^1]);
 
 var (kills, crashes, restarts, takeovers, saves) = (0, 0, 0, 0, 0);
 var watch = Stopwatch.StartNew();
@@ -61,7 +61,7 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
         client.Type("ok");
         await client.Says(": Ready.");
         if (last is not null) await IsStored(last, "after a crash of the game");
-        client.Type("back");
+        client.Type("stop");
         await client.Ends();
         Require(SaveFiles.Hash(placed) == half, "A file that is not shared was changed.");
         File.Delete(placed);
@@ -76,7 +76,7 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
         await anna.StartGame(anna.Placed(), 1, false).WaitForExitAsync();
         var annas = anna.Finished()[^1];
         saves++;
-        hers.Type("back");
+        hers.Type("stop");
         await hers.Ends();
         await IsStored(annas, "after the takeover");
 
@@ -86,7 +86,7 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
         if ((await Head()).Files[0].Sha256 != last && back.Text.Contains("NeedsDecision"))
         {
             var push = random.Next(2) == 0;
-            await ben.Start(push ? "push" : "pull", worldId.ToString()).Ends();
+            await ben.Start(push ? "use-mine" : "use-theirs", worldId.ToString()).Ends();
             Require((await Head()).Files[0].Sha256 == (push ? last : annas), "The choice was not carried out.");
             await IsStored(annas, "after the choice");
             await IsStored(last!, "after the choice");
@@ -95,7 +95,7 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
     else
     {
         if (random.Next(4) == 0) client = await KillAndContinue(me, client);
-        client.Type("back");
+        client.Type("stop");
         if (random.Next(4) == 0)
         {
             await Task.Delay(random.Next(1500));
@@ -105,7 +105,7 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
             var again = me.Start("watch");
             await Task.Delay(1500);
             again.Kill();
-            if ((await World()).Hosting is not null) await me.Start("hand-back", worldId.ToString()).Ends(0, 1);
+            if ((await World()).Hosting is not null) await me.Start("stop-hosting", worldId.ToString()).Ends(0, 1);
         }
         else await client.Ends();
         await IsStored(last!, "after handing back");

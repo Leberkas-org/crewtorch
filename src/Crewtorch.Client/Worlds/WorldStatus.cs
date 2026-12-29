@@ -1,3 +1,4 @@
+using Crewtorch.Core;
 using Crewtorch.Games;
 using Crewtorch.Protocol;
 
@@ -51,5 +52,5 @@ public enum Question
 /// <param name="Hint">Which entry to load in the game.</param>
 /// <param name="Mine">The side copy that is waiting for a decision.</param>
 public sealed record WorldStatus(
-    Guid WorldId, Guid GroupId, World? World, Phase Phase, bool IsMine, string? Message = null, string? Hint = null, double? Progress = null,
+    Guid WorldId, Guid GroupId, World? World, Phase Phase, bool IsMine, Sentence? Message = null, Sentence? Hint = null, double? Progress = null,
     Question Question = Question.None, Guid? Mine = null, bool HasUnsentSave = false, LiveDetails? Live = null);

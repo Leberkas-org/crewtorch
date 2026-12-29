@@ -39,10 +39,10 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
 {
     public sealed record ServerSays(World? World, bool IsOnline, bool IsRemoved);
     public sealed record Ask(Wish Wish);
-    public sealed record Answer(string? Problem);
+    public sealed record Answer(Sentence? Problem);
     sealed record Tick;
     sealed record Looked(Sighting Sighting, string? Process, string CopyName);
-    sealed record StepDone(Func<Notes, Notes> Change, World? Fresh = null, bool IsRemoved = false, string? Message = null, bool Pause = false);
+    sealed record StepDone(Func<Notes, Notes> Change, World? Fresh = null, bool IsRemoved = false, Sentence? Message = null, bool Pause = false);
     sealed record StepFailed(Exception Error);
     sealed record LookFailed(Exception Error);
     sealed record Progressed(double Part);
@@ -59,7 +59,8 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     World? world;
     bool isOnline, isRemoved, isOldCopyBack, stepRuns, lookRuns, lookIsOld, isSettled, askOlderGame, historyRuns;
     // A problem is forgotten as soon as something works again. A message stays until the player does something.
-    string? process, problem, message, waitingFor;
+    string? process;
+    Sentence? problem, message, waitingFor;
     double? progress;
     LiveDetails live = LiveDetails.None;
     SaveFollower? follower;
@@ -168,38 +169,38 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
         if (next.Placed?.FileName != placed) Follow();
     }
 
-    string? Wanted(Wish wish)
+    Sentence? Wanted(Wish wish)
     {
         var closed = parts.Watch.Running is null;
         switch (wish)
         {
-            case Wish.Host or Wish.TakeOver when !isOnline || world is null: return "The server cannot be reached right now.";
-            case Wish.Host or Wish.TakeOver when !closed: return $"Close {parts.Game.Name} first.";
-            case Wish.Host or Wish.TakeOver when Library == LibraryCheck.Lost: return "Decide first what happens with the save the server does not know.";
-            case Wish.Host or Wish.TakeOver when notes.IsActive: return "This PC is still busy with this world.";
+            case Wish.Host or Wish.TakeOver when !isOnline || world is null: return new(Say.CannotReachNow);
+            case Wish.Host or Wish.TakeOver when !closed: return new(Say.CloseGameFirst, parts.Game.Name);
+            case Wish.Host or Wish.TakeOver when Library == LibraryCheck.Lost: return new(Say.DecideAboutUnknownSave);
+            case Wish.Host or Wish.TakeOver when notes.IsActive: return new(Say.StillBusy);
             case Wish.Host or Wish.TakeOver when !Directory.Exists(parts.Game.SaveFolder(parts.Player)):
-                return $"No saves of {parts.Game.Name} were found for your Steam account. Start the game once and create a world.";
+                return new(Say.NoSaveFolder, parts.Game.Name);
             case Wish.Host:
                 Save(notes with { Pending = new Request.Take(Guid.NewGuid(), Guid.NewGuid(), Now), HandBack = false });
                 return null;
             case Wish.TakeOver w:
                 Save(notes with { Pending = new Request.Replace(Guid.NewGuid(), Guid.NewGuid(), Now, w.ExpectedSessionId), HandBack = false });
                 return null;
-            case Wish.HandBack when notes.SessionId is null: return "You are not hosting this world.";
+            case Wish.HandBack when notes.SessionId is null: return new(Say.NotHosting);
             case Wish.HandBack:
                 Save(notes with { HandBack = true });
                 LookAgain();
                 return null;
             case Wish.KeepHosting:
-                if (notes.Pending is Request.Return) return "It is being handed back already.";
+                if (notes.Pending is Request.Return) return new(Say.AlreadyStopping);
                 Save(notes with { HandBack = false });
                 return null;
-            case Wish.PushMine or Wish.PullTheirs when notes.Choice is null: return "There is nothing to choose any more.";
+            case Wish.PushMine or Wish.PullTheirs when notes.Choice is null: return new(Say.NothingToChoose);
             case Wish.PushMine or Wish.PullTheirs when !notes.Queue.IsEmpty || !isSettled && notes.Placed is not null:
-                return "Your newest save is still being uploaded. Try again in a moment.";
-            case Wish.PushMine or Wish.PullTheirs when !closed: return $"Close {parts.Game.Name} first.";
+                return new(Say.StillUploading);
+            case Wish.PushMine or Wish.PullTheirs when !closed: return new(Say.CloseGameFirst, parts.Game.Name);
             case Wish.PushMine:
-                if (world?.Hosting is { } hosting) return $"{NameOf(hosting.Host)} is hosting right now. Ask them to hand the world back first.";
+                if (world?.Hosting is { } hosting) return new(Say.OtherIsHosting, NameOf(hosting.Host));
                 Save(notes with { Pending = new Request.Push(Guid.NewGuid(), notes.Choice!.VersionId, notes.Choice.SeenHeadId) });
                 return null;
             case Wish.PullTheirs:
@@ -210,12 +211,12 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                     Library = notes.Library is { } copy && copy.VersionId == notes.Choice!.VersionId ? copy with { IsGivenUp = true } : notes.Library,
                 });
                 return null;
-            case Wish.ItIsTheSharedWorld when notes.Doubt is { IsIncomplete: true }: return "This save is not complete, so it cannot be shared.";
-            case Wish.ItIsTheSharedWorld when notes.Doubt?.Stamp is null: return "There is no file to continue with.";
+            case Wish.ItIsTheSharedWorld when notes.Doubt is { IsIncomplete: true }: return new(Say.IncompleteCannotBeShared);
+            case Wish.ItIsTheSharedWorld when notes.Doubt?.Stamp is null: return new(Say.NoFileToContinue);
             case Wish.ItIsTheSharedWorld:
                 Save(notes with { Accepted = notes.Doubt!.Stamp, Doubt = null });
                 return null;
-            case Wish.ItIsAnotherWorld when notes.Doubt is null: return "There is nothing to decide any more.";
+            case Wish.ItIsAnotherWorld when notes.Doubt is null: return new(Say.NothingToDecide);
             case Wish.ItIsAnotherWorld:
                 // That file belongs to the player from now on. While hosting, the shared world is placed again in a free slot.
                 Save(notes with { Doubt = null, Placed = null, Run = null, Accepted = null, Wanted = notes.SessionId is null ? null : notes.BasedOn });
@@ -224,19 +225,19 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                 askOlderGame = false;
                 Save(notes with { PlaceInOlderGame = true });
                 return null;
-            case Wish.UploadLibraryCopy when !OffersLibrary || world is null: return "There is nothing to upload.";
+            case Wish.UploadLibraryCopy when !OffersLibrary || world is null: return new(Say.NothingToUpload);
             case Wish.UploadLibraryCopy:
                 var library = notes.Library!;
                 var name = Guid.NewGuid() + ".save";
-                if (SaveFiles.CopyUnchanged(LibraryFile, Outbox(name)) != library.Hash) return "The copy on this PC is damaged.";
+                if (SaveFiles.CopyUnchanged(LibraryFile, Outbox(name)) != library.Hash) return new(Say.CopyDamaged);
                 Save(notes with { Queue = [new(library.VersionId, Guid.NewGuid(), name, library.Hash, library.Info, library.GameBuild, library.SavedAt)], BasedOn = world.Head.Id });
                 return null;
             case Wish.ForgetLibraryCopy:
                 Save(notes with { Library = null });
                 SaveFiles.TryForget(LibraryFile);
                 return null;
-            case Wish.StopFollowing when !IsShutOut: return "You still have access to this world.";
-            case Wish.StopFollowing when stepRuns: return "Try again in a moment.";
+            case Wish.StopFollowing when !IsShutOut: return new(Say.StillHasAccess);
+            case Wish.StopFollowing when stepRuns: return new(Say.TryAgainSoon);
             case Wish.StopFollowing:
                 // The newest save may exist only in the outbox, so it goes to the library, where it stays for a while.
                 var newest = notes.Queue[^1];
@@ -430,12 +431,12 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                 return async stop =>
                 {
                     var version = (await api.Versions(n.GroupId, n.WorldId, stop)).Find(v => v.Id == m.VersionId)
-                        ?? throw new UnexpectedFileException("The server no longer has this version.");
+                        ?? throw new UnexpectedFileException(new(Say.VersionGone));
                     if (version.Files is not [var entry] || !parts.Game.Rules.IsSaveFileName(entry.Path))
-                        throw new UnexpectedFileException("The files of this world do not fit the game. Nothing was placed.");
+                        throw new UnexpectedFileException(new(Say.FilesDoNotFit));
                     await parts.Transfers.Download(api, n.GroupId, entry, IncomingFile, Tell, stop);
                     if (parts.Game.Read(IncomingFile) is not { } info || parts.Game.Rules.SharedFileName(info) != entry.Path)
-                        throw new UnexpectedFileException("This is not a valid save of the game. Nothing was placed.");
+                        throw new UnexpectedFileException(new(Say.NotASave));
                     return new(x => x with { Incoming = new(version.Id, entry.Sha256, info, version.GameBuild) });
                 };
 
@@ -455,7 +456,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                         // The app was stopped after the file became visible, and the game has saved since then. The
                         // follower uploads it. Only another world means that somebody else took the name.
                         var info = parts.Game.Read(target);
-                        if (info is null && gameRuns) throw new UnexpectedFileException("Waiting until the game has finished saving.");
+                        if (info is null && gameRuns) throw new UnexpectedFileException(new(Say.WaitingForGameToSave));
                         if (info is null || (info.Kind == incoming.Info.Kind && info.Mark == incoming.Info.Mark))
                         {
                             SaveFiles.ForgetPlacing(target, incoming.Hash);
@@ -537,9 +538,9 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                 {
                     var fresh = await Fetch(stop);
                     if (fresh?.Hosting?.SessionId == n.SessionId) return new(x => x, fresh);
-                    var who = fresh?.Hosting is { } hosting ? $"{NameOf(hosting.Host)} has taken over this world."
-                        : fresh is null ? "You no longer have access to this world."
-                        : "You are no longer hosting this world.";
+                    var who = fresh?.Hosting is { } hosting ? new Sentence(Say.TakenOverBy, NameOf(hosting.Host))
+                        : new Sentence(fresh is null ? Say.NoAccess
+                        : Say.NoLongerHosting);
                     return new(x => x with { SessionId = null, HandBack = false, Wanted = null, Incoming = null }, fresh, fresh is null, who);
                 };
 
@@ -560,7 +561,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                     catch (UnexpectedFileException)
                     {
                         return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, Placed = null, Run = null },
-                            Message: "The save was removed from the game folder. The group has everything that was uploaded."));
+                            Message: new(Say.RemovedFromGame)));
                     }
                     var copy = new LibraryCopy(n.BasedOn!.Value, placed.FileName, placed.Hash, placed.Info, parts.Watch.InstalledBuild ?? "", placed.Stamp.ModifiedAt, Now, n.IsGivenUp);
                     return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, Placed = null, Run = null, Library = copy, IsGivenUp = false }));
@@ -622,7 +623,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                     x with { Pending = null, Choice = choice with { SeenHeadId = e.Problem.HeadId ?? choice.SeenHeadId } },
                 (nameof(RefusalCode.VersionNotFound) or nameof(RefusalCode.NotASideCopy), _) when request is Request.Push => x with { Pending = null, Choice = null },
                 _ => x with { Pending = null, HandBack = false },
-            }, fresh, fresh is null, e.Problem.Host is { } host ? $"{e.Problem.Title} ({NameOf(host)})" : e.Problem.Title);
+            }, fresh, fresh is null, e.Problem.Host is { } host ? new(Say.RefusedBecauseOf, new Sentence(e.Problem.Title), NameOf(host)) : new(e.Problem.Title));
         }
     }
 
@@ -646,7 +647,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
             // The copy was deleted or damaged from outside. Later saves must not wait for it.
             if ((await api.Versions(n.GroupId, n.WorldId, stop)).Exists(v => v.Id == save.VersionId)) return await Stored(save, stop);
             return new(x => x with { Queue = x.Queue.RemoveAll(q => q.VersionId == save.VersionId) }, await Fetch(stop),
-                Message: $"The copy of your save from {save.SavedAt.ToLocalTime():t} was deleted or damaged before it was uploaded. Newer saves are not affected.");
+                Message: new(Say.CopyLost, save.SavedAt.ToLocalTime()));
         }
         var entry = Transfers.Describe(path, parts.Game.Rules.SharedFileName(save.Info));
         var version = new VersionUpload(save.VersionId, save.RunId, save.GameBuild, [entry], save.BasedOn, save.Info.Progress);
@@ -658,7 +659,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
         }
         catch (RefusedException e) when (e.Is("DataMissing"))
         {
-            throw new ServerUnreachableException(e.Message, e);
+            throw new ServerUnreachableException(new(e.Message), e);
         }
         catch (RefusedException e) when (e.Problem.Code is nameof(RefusalCode.NotHosting) or nameof(RefusalCode.HeadMoved)
             or nameof(RefusalCode.VersionExists) or nameof(RefusalCode.RequestIdReused))
@@ -697,7 +698,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
             return save.AsSideCopy
                 ? next with { SessionId = null, HandBack = false, Wanted = null, Incoming = null, Choice = new(save.VersionId, fresh?.Head.Id ?? x.Choice?.SeenHeadId ?? save.BasedOn!.Value) }
                 : next;
-        }, fresh, fresh is null, save.AsSideCopy ? "You were no longer hosting this world. Your progress is safe on the server as a side copy." : null);
+        }, fresh, fresh is null, save.AsSideCopy ? new(Say.SafeNotContinued) : null);
     }
 
     void OnDone(StepDone m)
@@ -728,13 +729,13 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
         problem = error switch
         {
             OperationCanceledException => null,
-            ServerUnreachableException e => e.Message,
-            RefusedException { Problem.Status: 401 } => "Sign in again. Your save is kept on this PC until then.",
-            RefusedException e => e.Message,
-            UnexpectedFileException e => e.Message,
-            _ when SaveFollower.IsDiskFull(error) => "The disk is full. Nothing was changed.",
-            IOException or UnauthorizedAccessException => $"A file could not be used: {error.Message}",
-            _ => $"Unexpected problem: {error.Message}",
+            ServerUnreachableException e => e.Sentence,
+            RefusedException { Problem.Status: 401 } => new(Say.SignInAgainSaveKept),
+            RefusedException e => new(e.Message),
+            UnexpectedFileException e => e.Sentence,
+            _ when SaveFollower.IsDiskFull(error) => new(Say.DiskFull),
+            IOException or UnauthorizedAccessException => new(Say.FileProblem, error.Message),
+            _ => new(Say.Unexpected, error.Message),
         };
         notBefore = Now + pause;
         pause = pause * 2 < LongestPause ? pause * 2 : LongestPause;
@@ -767,7 +768,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
             : notes.Choice is not null ? Question.PushOrPull
             : Question.OfferLibraryCopy;
         var hint = isMine && notes.Placed is { } placed ? parts.Game.Rules.HowToLoad(placed.FileName, placed.Info, placed.Stamp.ModifiedAt) : null;
-        var status = new WorldStatus(notes.WorldId, notes.GroupId, world, phase, isMine, notes.Doubt?.Reason ?? problem ?? message ?? waitingFor ?? (isOldCopyBack ? $"An old copy of this world is back in the game folder ({notes.Library!.FileName}). It is not shared. You can delete it in the game." : null), hint, progress,
+        var status = new WorldStatus(notes.WorldId, notes.GroupId, world, phase, isMine, (notes.Doubt is { } doubt ? new Sentence(doubt.Reason) : null) ?? problem ?? message ?? waitingFor ?? (isOldCopyBack ? new(Say.OldCopyBack, notes.Library!.FileName) : null), hint, progress,
             question, notes.Choice?.VersionId, !notes.Queue.IsEmpty || (notes.Placed is not null && !isSettled), isMine ? live : null);
         if (status == shown) return;
         shown = status;

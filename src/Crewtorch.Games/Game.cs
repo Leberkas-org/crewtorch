@@ -37,7 +37,10 @@ public interface IGameRules
     bool IsSameWorld(SaveInfo known, SaveInfo now);
 
     /// <summary>Tells the player which entry to load.</summary>
-    string HowToLoad(string fileName, SaveInfo info, DateTimeOffset savedAt);
+    Sentence HowToLoad(string fileName, SaveInfo info, DateTimeOffset savedAt);
+
+    /// <summary>How long the world was played, from <see cref="SaveInfo.Progress"/>.</summary>
+    TimeSpan Played(long progress);
 
     IGameLog CreateLog();
 }

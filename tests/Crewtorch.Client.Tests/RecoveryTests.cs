@@ -110,7 +110,7 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         await Eventually(() => anna.Friend.Look(shared).Result.Head.Progress == 200, "good");
         anna.Play.Save(anna.InGame(), New(TestFolder.Save(300, new string('x', 1000))[..700]));
         anna.Play.Close();
-        Assert.Contains("ends differently", (await anna.Until(world, Question.IsItTheSharedWorld)).Message);
+        Assert.Contains("ends differently", (await anna.Until(world, Question.IsItTheSharedWorld)).Message?.ToString());
         await anna.Ask(world, new Wish.ItIsTheSharedWorld()); // Even then the good one stays.
         await Eventually(() => anna.Friend.Look(shared).Result.Head.Progress == 300, "accepted");
         await Has(200);
@@ -145,7 +145,7 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         var scanner = new FileStream(left, FileMode.Open, FileAccess.Read, FileShare.Read);
         var other = new FileStream(Path.Combine(anna.WorldFolder(world), "state.json"), FileMode.Open, FileAccess.Read, FileShare.None);
         anna.StartApp();
-        await anna.Until(world, s => s.Message?.Contains("cannot be read") == true, "told");
+        await anna.Until(world, s => s.Message?.ToString().Contains("cannot be read") == true, "told");
         await other.DisposeAsync();
         await anna.Until(world, s => s.IsMine, "read again");
         anna.Play.Start();
@@ -222,7 +222,7 @@ public sealed class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         await ben.Until(world, s => s.World?.Hosting is { Activity: HostActivity.Offline } && ben.Client.State.IsOnline, "offline");
         await ben.Ask(world, new Wish.TakeOver(session));
         anna.Cable.Plug();
-        await anna.Until(world, s => !s.IsMine && s.Message?.Contains("no longer hosting") == true, "told");
+        await anna.Until(world, s => !s.IsMine && s.Message?.ToString().Contains("no longer hosting") == true, "told");
         await Has(200, VersionKind.SideCopy);
     }
 
