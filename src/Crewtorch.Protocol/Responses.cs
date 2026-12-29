@@ -1,0 +1,37 @@
+using System.Collections.Immutable;
+using Crewtorch.Core;
+
+namespace Crewtorch.Protocol;
+
+public sealed record ServerInfo(string Version, string MinimumAppVersion);
+
+/// <param name="DisplayName">Null when the player still has to choose one.</param>
+public sealed record SignedIn(string Token, string SteamId, string? DisplayName);
+public sealed record Me(string SteamId, string? DisplayName, bool IsServerAdmin);
+public sealed record Device(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset LastUsedAt, bool IsThisDevice);
+
+public sealed record Player(string SteamId, string? DisplayName);
+public sealed record Member(Player Player, bool IsAdmin);
+public sealed record Group(Guid Id, string Name, ImmutableList<Member> Members, long UsedBytes, long LimitBytes);
+public sealed record Invite(string Url, DateTimeOffset ExpiresAt);
+
+public sealed record MissingChunks(ImmutableList<string> Hashes);
+
+public sealed record Version(
+    Guid Id, Guid? ParentId, Player Author, DateTimeOffset CreatedAt, string GameBuild,
+    ImmutableList<FileEntry> Files, VersionKind Kind, bool Pinned);
+
+/// <param name="Players">Null when the game does not tell.</param>
+/// <param name="LastContactAt">Set while the host is offline or unknown.</param>
+public sealed record Hosting(
+    Guid SessionId, Player Host, DateTimeOffset StartedAt, HostActivity Activity,
+    int? Players = null, DateTimeOffset? LastSaveAt = null, DateTimeOffset? LastContactAt = null);
+
+public sealed record World(Guid Id, Guid GroupId, string Name, string Game, Version Head, Hosting? Hosting = null);
+
+public sealed record Done(Guid HeadId, Guid? SessionId);
+
+/// <summary>A refused request, sent as problem details. <c>Code</c> is a <see cref="RefusalCode"/> or a code of the server.</summary>
+public sealed record Problem(
+    string Title, int Status, string Code, Player? Host = null, HostActivity? Activity = null,
+    Guid? HeadId = null, ImmutableList<string>? Missing = null);

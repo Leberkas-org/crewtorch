@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Crewtorch.Core/Crewtorch.Core.csproj" />
+    <Project Path="src/Crewtorch.Protocol/Crewtorch.Protocol.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Crewtorch.Core.Tests/Crewtorch.Core.Tests.csproj" />
+    <Project Path="tests/Crewtorch.Protocol.Tests/Crewtorch.Protocol.Tests.csproj" />
+  </Folder>
+</Solution>

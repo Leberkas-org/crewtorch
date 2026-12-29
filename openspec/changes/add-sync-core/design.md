@@ -22,7 +22,7 @@ There is no product code yet. The server and the app need the same rules, so the
 - **Refusals are values**, not exceptions, with a stable code such as `AlreadyHosted`, `HostBusy`, `NotHosting`, `HeadMoved`, `NotAdmin`, `IsHead`. The app turns codes into text.
 - **Version kinds:** `Run`, `Restored`, `SideCopy`. A restored version counts as a run for retention. Pushing a side copy turns it into the head and marks the previous head as a side copy.
 - **Retention is separate:** `RetentionRules.Expired(WorldState state, RetentionSettings settings, DateTimeOffset now)` returns version IDs. It runs after changes and never inside them.
-- **Client rules:** `MismatchRules.Check(LocalCopy local, WorldState server)` returns `UpToDate`, `CanUpload` or `Mismatch`.
+- **Client rules:** `MismatchRules.Check(LocalCopy local, WorldState server)` returns `NothingToSend`, `CanUpload` or `Mismatch`.
 - **Strong IDs:** `readonly record struct` types for world, version, session, run, request, group and Steam ID, so they cannot be mixed up.
 - **Protocol:** plain records with a source-generated `JsonSerializerContext`. Unknown fields are ignored, so either side can be newer.
 - **Tests:** xUnit. The simulation uses a seeded random generator and prints the seed when it fails. A property-testing library would shrink failures better, but a seeded loop is easier to follow and enough here.
