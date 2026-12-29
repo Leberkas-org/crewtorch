@@ -1,0 +1,17 @@
+schema: spec-driven
+
+context: |
+  Product: Crewtorch. Friends share a co-op game world through a self-hosted server; any member can host it next. Dirt Town is the first game, the core must stay free of game-specific code.
+  Overall design: docs/design.md. Where it disagrees with openspec/specs, the specs win.
+  Priorities in this order: never lose or silently overwrite a save; everyone sees who is hosting; a person decides when something is unclear.
+  Never: release a world automatically, merge saves, touch a file in a game folder that the app did not put there, or make the game's own saving wait on the network.
+  Stack: .NET 10, Akka.NET 1.6 (rc.1 until stable is out), Akka.Streams, MongoDB, ASP.NET Core, Avalonia, Velopack. Central package management. Product and code name: Crewtorch.
+  The desktop app and its libraries must be Native AOT compatible. The server runs on the JIT, because the MongoDB driver has no AOT support.
+  Licence: AGPL-3.0. Code reused from MIT projects keeps its notice.
+  Commit messages are one line of at most 74 characters, with no body and no attribution. Only the owner pushes and publishes.
+  No ASCII diagrams. The README changes only when something a user does changes.
+
+rules:
+  tasks:
+    - Write the failing test before the code it covers
+    - End every task group with a command that proves it works
