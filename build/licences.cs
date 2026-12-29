@@ -5,7 +5,10 @@ using System.Xml.Linq;
 
 string[] allowed = ["MIT", "MIT-0", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD"];
 // Packages without a licence expression. Each was read by a person.
-var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+{
+    ["Avalonia.Angle.Windows.Natives"] = "BSD-3-Clause",
+};
 
 var root = Directory.GetCurrentDirectory();
 var packages = new SortedDictionary<string, (string Folder, string Name)>(StringComparer.OrdinalIgnoreCase);

@@ -10,6 +10,16 @@ public sealed class GroupTests(Mongo mongo) : IClassFixture<Mongo>, IDisposable
 
     public void Dispose() => server.Dispose();
 
+    [Theory]
+    [InlineData("/", "Crewtorch app")]
+    [InlineData("/invite", "You are invited")]
+    public async Task Browser_shows_what_this_is(string path, string text)
+    {
+        var page = await server.CreateClient().GetAsync(path);
+        Assert.Equal("text/html", page.Content.Headers.ContentType?.MediaType);
+        Assert.Contains(text, await page.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task Only_server_admins_create_groups_by_default()
     {

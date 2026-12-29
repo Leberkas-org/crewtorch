@@ -111,10 +111,7 @@ app.MapGet("/health", async (Database db, CancellationToken stop) =>
         return Results.Json(new { status = "database does not answer" }, statusCode: 503);
     }
 });
-app.MapGet("/invite", () => Results.Text(
-    "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Crewtorch</title>"
-    + "<body style='font:18px system-ui;max-width:32em;margin:15vh auto;padding:0 1em'><h1>You are invited</h1>"
-    + "<p>Copy the address of this page and paste it into the Crewtorch app under <b>Join a group</b>.</p>", "text/html"));
+Pages.Map(app);
 
 var open = app.MapGroup("/v1");
 var signedIn = app.MapGroup("/v1").RequireAuthorization();

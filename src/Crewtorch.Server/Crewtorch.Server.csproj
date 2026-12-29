@@ -1,8 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Set by the release build. If you change the server for others, put the address of your source code here. -->
+    <SourceAddress />
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="SourceAddress" Value="$(SourceAddress)" />
     <PackageReference Include="Akka.Hosting" />
     <PackageReference Include="MongoDB.Driver" />
     <ProjectReference Include="../Crewtorch.Core/Crewtorch.Core.csproj" />

@@ -22,8 +22,9 @@ sealed class Views(Database db, Presence presence, ChunkStore chunks, ServerSett
 
     public async Task<ImmutableList<Protocol.Version>> Versions(WorldDoc world, CancellationToken stop)
     {
+        (var current, var files) = await WithFiles([world], w => w.Versions.Select(v => v.Id), stop);
+        world = current[0];
         var players = await Players(world.Versions.Select(v => v.Author), stop);
-        var files = await Files(world.Versions.Select(v => v.Id), stop);
         return [.. Enumerable.Reverse(world.Versions).Select(v => ToVersion(v, files, players))];
     }
 
@@ -47,10 +48,10 @@ sealed class Views(Database db, Presence presence, ChunkStore chunks, ServerSett
 
     async Task<ImmutableList<World>> ToWorlds(List<WorldDoc> worlds, CancellationToken stop)
     {
+        (worlds, var files) = await WithFiles(worlds, w => [w.Head], stop);
         var heads = worlds.ToDictionary(w => w.Id, w => w.Versions.Find(v => v.Id == w.Head)!);
         var players = await Players(heads.Values.Select(h => h.Author).Concat(worlds.Select(w => LastPlayed(w).Author))
             .Concat(worlds.Where(w => w.Session is not null).Select(w => w.Session!.Host)), stop);
-        var files = await Files(heads.Values.Select(h => h.Id), stop);
         return [.. worlds.Select(w =>
         {
             var played = LastPlayed(w);
@@ -75,8 +76,23 @@ sealed class Views(Database db, Presence presence, ChunkStore chunks, ServerSett
             [.. files.GetValueOrDefault(v.Id, []).Select(f => new FileEntry(f.Path, f.Size, f.Sha256, [.. f.Chunks]))], v.Kind, v.Pinned,
             v.ParentId, v.Progress);
 
-    async Task<Dictionary<Guid, List<FileDoc>>> Files(IEnumerable<Guid> versions, CancellationToken stop) =>
-        (await db.Versions.Find(v => versions.Contains(v.Id)).ToListAsync(stop)).ToDictionary(v => v.Id, v => v.Files);
+    /// <summary>
+    /// Between reading a save and reading its files, a newer version can replace one of them. Then the save is read again,
+    /// because players must never see a version without files.
+    /// </summary>
+    async Task<(List<WorldDoc> Worlds, Dictionary<Guid, List<FileDoc>> Files)> WithFiles(
+        List<WorldDoc> worlds, Func<WorldDoc, IEnumerable<Guid>> wanted, CancellationToken stop)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var ids = worlds.SelectMany(wanted).ToList();
+            var files = (await db.Versions.Find(v => ids.Contains(v.Id)).ToListAsync(stop)).ToDictionary(v => v.Id, v => v.Files);
+            var changed = worlds.Where(w => !wanted(w).All(files.ContainsKey)).Select(w => w.Id).ToList();
+            if (changed.Count == 0 || attempt == 5) return (worlds, files);
+            var fresh = (await db.Worlds.Find(w => changed.Contains(w.Id)).ToListAsync(stop)).ToDictionary(w => w.Id);
+            worlds = worlds.ConvertAll(w => fresh.GetValueOrDefault(w.Id, w));
+        }
+    }
 
     async Task<Func<string, Player>> Players(IEnumerable<string> ids, CancellationToken stop)
     {

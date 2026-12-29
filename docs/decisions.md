@@ -5,8 +5,9 @@ Each point says what was decided and why. If you want one changed, name its numb
 ## Order and scope
 
 1. **The desktop app came before Schedule I.** Without the app nobody can use either game.
-2. **Schedule I is built, but switched off.** It was only tested with made-up saves. It needs a save from the current
-   game version and one change of host between two real accounts first.
+2. **Schedule I is built, but hidden.** It was tested with made-up saves and with copies of your three saves from May
+   2025, never with the game itself. It needs a save from the current game version and one change of host between two
+   real accounts first. To try it, set the environment variable `CREWTORCH_PREVIEW` to `1`.
 
 ## Desktop app: how it behaves
 
@@ -45,3 +46,24 @@ Each point says what was decided and why. If you want one changed, name its numb
     `use-mine`, `use-theirs`.
 21. **The app is native code.** The installer has 30 MB, and no .NET is needed.
 22. **Every branch builds on the one before.** Nothing was pushed, and nothing is public.
+
+## Schedule I
+
+23. **A save that is finished while the game is closed becomes a play session of its own.** The game writes hundreds of
+    files, and after a crash between two of them nobody can see that they do not belong together. The good save before it
+    stays in the history. The price: closing the game right after saving can use up two of the ten kept sessions.
+24. **If one player has two characters in a save,** the one the host plays counts. The other one is kept in the folder
+    `Crewtorch` inside the save.
+25. **When all five slots are used, nothing is placed.** The app asks you to delete a save in the game.
+26. **Sharing a save takes a few seconds longer,** also for Dirt Town. The app first waits whether the game is still
+    writing.
+
+## Releases
+
+27. **A release is a pushed tag** like `v0.1.0`, or `v0.1.0-beta.1` for a test version. All tests run again, the server
+    image is started on both processor types and the app is installed once, before anything is published.
+28. **The server image is called** `ghcr.io/<owner>/crewtorch-server`. After the first release you have to make it public
+    once on GitHub.
+29. **The installer is not signed.** Windows warns about it. A certificate costs money every year.
+30. **The server shows a small page in the browser** with a link to its source code, because the licence asks for that.
+31. **The README is a draft.** Please read it before the repository becomes public.

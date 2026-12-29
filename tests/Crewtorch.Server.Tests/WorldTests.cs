@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using Crewtorch.Core;
 using Crewtorch.Protocol;
 using Crewtorch.Server.Data;
+using Crewtorch.Server.Live;
+using Microsoft.Extensions.DependencyInjection;
 using MongoDB.Driver;
 
 namespace Crewtorch.Server.Tests;
@@ -50,6 +52,24 @@ public sealed class WorldTests(Mongo mongo) : IClassFixture<Mongo>, IDisposable
         Assert.Equal((await anna.Post<World>(url, add)).Id, (await anna.Post<World>(url, add)).Id);
         await ben.PostRefused(Codes.WorldExists, url, add);
         Assert.Single(await anna.Get<ImmutableList<World>>(url));
+    }
+
+    [Fact]
+    public async Task Version_that_is_replaced_while_it_is_read_is_never_shown_without_files()
+    {
+        var (anna, _, _, group) = await server.Friends();
+        var world = await anna.AddWorld(group);
+        var session = await anna.Host(world);
+        var run = New();
+        var first = await anna.Play(world, session, world.Head.Id, "first", run);
+        var old = await server.Db.Worlds.Find(w => w.Id == world.Id).SingleAsync();
+        var second = await anna.Play(world, session, first, "second", run);
+
+        var views = server.Services.GetRequiredService<Views>();
+        var seen = await views.World(old, default);
+        Assert.Equal(second, seen.Head.Id);
+        Assert.Single(seen.Head.Files);
+        Assert.All(await views.Versions(old, default), v => Assert.Single(v.Files));
     }
 
     [Fact]

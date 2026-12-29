@@ -1,4 +1,5 @@
 using System.Reflection;
+using Crewtorch.Protocol;
 using Velopack;
 using Velopack.Sources;
 
@@ -8,14 +9,11 @@ namespace Crewtorch.Desktop.Platform;
 public static class Build
 {
     public static string Version { get; } = typeof(Build).Assembly.GetName().Version!.ToString(3);
-    public static string? FullVersion { get; } = typeof(Build).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0];
+    public static string? FullVersion { get; } = SourceLink.VersionOf(typeof(Build).Assembly);
     public static string? UpdateFeed => Value("UpdateFeed");
 
     /// <summary>The source code of exactly this version, or null in a build nobody has released.</summary>
-    public static Uri? Source => SourceOf(Value("SourceAddress"), FullVersion);
-
-    internal static Uri? SourceOf(string? address, string? version) =>
-        address is { Length: > 0 } && version is not null ? new($"{address.TrimEnd('/')}/tree/v{version}") : null;
+    public static Uri? Source => SourceLink.Of(typeof(Build).Assembly);
 
     static string? Value(string key) =>
         typeof(Build).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(a => a.Key == key)?.Value is { Length: > 0 } value ? value : null;

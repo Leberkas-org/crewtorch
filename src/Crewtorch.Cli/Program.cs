@@ -139,7 +139,8 @@ async Task<int> Work(CrewClient client, ServerApi api)
 
     Wish? wish = args[0] switch
     {
-        "host" => Now().IsMine ? null : new Wish.Host(),
+        // It may have been asked for already, before the app was closed.
+        "host" => Now().IsMine || Now().Phase == Phase.Taking ? null : new Wish.Host(),
         "take-over" => new Wish.TakeOver(Now().World?.Hosting?.SessionId ?? throw new Stop("Nobody is hosting this save.")),
         "stop-hosting" => new Wish.HandBack(),
         "use-mine" => new Wish.PushMine(),

@@ -302,7 +302,7 @@ public class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
     public async Task Takeover_without_unsent_progress_moves_the_copy_out()
     {
         await anna.Host(world);
-        await ben.Until(world, s => s.World?.Hosting is not null, "sees the host");
+        await ben.Until(world, s => s.World?.Hosting?.Activity == HostActivity.Idle, "sees that Anna does nothing");
         await ben.Ask(world, new Wish.TakeOver(ben.Status(world)!.World!.Hosting!.SessionId));
         await ben.Until(world, Phase.Ready);
         var status = await anna.Quiet(world);

@@ -13,8 +13,8 @@
 
 ## 3. Releases
 
-- [ ] 3.1 Add `release.yml` with tests, images for amd64 and arm64, Velopack packages and a draft release; verify the workflow file passes `actionlint`
-- [ ] 3.2 Add the About page with version, licence and source link; verify a test checks the link for the built version
+- [x] 3.1 Add `release.yml` with tests, images for amd64 and arm64, Velopack packages and a draft release; verify the workflow file passes `actionlint`
+- [x] 3.2 Add the About page with version, licence and source link; verify a test checks the link for the built version
 - [ ] 3.3 Owner pushes a pre-release tag; verify both images become healthy and the installer works on a clean Windows
 - [ ] 3.4 Owner pushes a second pre-release tag; verify the installed app updates itself and the server keeps its data
 - [ ] 3.5 Verify that a tag with a failing test publishes nothing

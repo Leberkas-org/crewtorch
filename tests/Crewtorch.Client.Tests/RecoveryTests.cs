@@ -221,6 +221,7 @@ public class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         var session = (await ben.Friend.Look(shared)).Hosting!.SessionId;
         await ben.Until(world, s => s.World?.Hosting is { Activity: HostActivity.Offline } && ben.Client.State.IsOnline, "offline");
         await ben.Ask(world, new Wish.TakeOver(session));
+        await ben.Until(world, s => s.IsMine, "took over"); // Only possible while Anna is offline.
         anna.Cable.Plug();
         await anna.Until(world, s => !s.IsMine && s.Message?.ToString().Contains("no longer hosting") == true, "told");
         await Has(200, VersionKind.SideCopy);

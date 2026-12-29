@@ -7,16 +7,16 @@
 
 ## 2. Folder saves
 
-- [ ] 2.1 Test-first: pack and unpack folders; verify the same content always gives the same hash and harmful names are refused
-- [ ] 2.2 Test-first: follow a folder while a fake game writes it slowly, crashes or changes nothing; verify only finished saves are reported
-- [ ] 2.3 Test-first: place and move out a folder with a crash after every step; verify it is always complete in exactly one place
-- [ ] 2.4 Run the existing scenario and recovery tests with a fake folder game as well; verify all pass for both kinds
+- [x] 2.1 Test-first: pack and unpack folders; verify the same content always gives the same hash and harmful names are refused
+- [x] 2.2 Test-first: follow a folder while a fake game writes it slowly, crashes or changes nothing; verify only finished saves are reported
+- [x] 2.3 Test-first: place and move out a folder with a crash after every step; verify it is always complete in exactly one place
+- [x] 2.4 Run the existing scenario and recovery tests with a fake folder game as well; verify all pass for both kinds
 
 ## 3. Schedule I
 
-- [ ] 3.1 Test-first: read saves, tell them apart and find a free slot; verify with extracts without personal data
-- [ ] 3.2 Test-first: change the host in both directions, with several guests and with a player who never joined; verify no character is lost
-- [ ] 3.3 Add the game to `games.json`; verify the command-line client shares a copy of a real save and places it again unchanged
+- [x] 3.1 Test-first: read saves, tell them apart and find a free slot; verify with extracts without personal data
+- [x] 3.2 Test-first: change the host in both directions, with several guests and with a player who never joined; verify no character is lost
+- [x] 3.3 Add the game to `games.json`; verify the command-line client shares a copy of a real save and places it again unchanged
 
 ## 4. Proof
 

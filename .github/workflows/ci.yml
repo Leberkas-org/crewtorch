@@ -28,6 +28,7 @@ jobs:
       - run: dotnet test tests/Crewtorch.Games.Tests
       - run: dotnet test tests/Crewtorch.Server.Tests
       - run: dotnet test tests/Crewtorch.Client.Tests
+      - run: dotnet test tests/Crewtorch.Desktop.Tests
       - run: docker build -f src/Crewtorch.Server/Dockerfile .
   windows:
     runs-on: windows-latest
@@ -42,4 +43,6 @@ jobs:
       - run: dotnet build
       - run: dotnet test tests/Crewtorch.Games.Tests --no-build
       - run: dotnet test tests/Crewtorch.Client.Tests --no-build --filter "FullyQualifiedName~FileTests|FullyQualifiedName~FollowerTests|FullyQualifiedName~PlannerTests"
+      - run: dotnet test tests/Crewtorch.Desktop.Tests --no-build --filter "FullyQualifiedName!~AppTests"
       - run: dotnet publish src/Crewtorch.Cli -r win-x64 -c Release
+      - run: dotnet publish src/Crewtorch.Desktop -r win-x64 -c Release

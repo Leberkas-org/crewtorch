@@ -22,6 +22,9 @@ The client follows, copies, uploads and places exactly one file per world. Its o
 - **The same content gives the same package:** files are sorted, not compressed, and have no times. So a hash tells whether anything changed.
 - **The package has no host:** when packing, `Player_0` gets the name of its `PlayerCode`. When placing, the folder of the new host becomes `Player_0`. Only folder names change, never the content of a file.
 - **A save is finished** when no file has changed for five seconds and every JSON file is complete. The game writes many files one after another, so two seconds are too short.
+- **A crash between two files leaves a save that looks complete.** Nobody can detect that. So a save that is finished while the game is closed counts as a play session of its own and never replaces the one before it.
+- **Two characters of the same player:** if a save has `Player_0` and also a guest folder of the same player, the guest folder is kept in the package under `Crewtorch/`, where the game does not look. Nothing is dropped.
+- **Hidden until it is proven:** the game is only offered when the environment variable `CREWTORCH_PREVIEW` is `1`.
 - **Same world:** the seed must be equal and the playtime must not go back.
 - **Placing** builds the complete folder next to the slot and then renames it. Moving out works the other way round.
 - **Harmful packages:** names are checked like names from the server, and number and total size are limited before anything is written.

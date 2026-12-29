@@ -34,7 +34,14 @@ var start = Path.Combine(root, folders ? "SaveGame_1" : "start.save");
 if (args.FirstOrDefault(a => a.StartsWith("start=", StringComparison.Ordinal)) is { } real) FolderGame.Copy(real["start=".Length..], start);
 else if (folders) FolderGame.Create(start, "76561198000000001");
 else File.WriteAllBytes(start, FakeGame.Content(1, random));
-var worldId = Guid.Parse((await anna.Run("share", group.Id.ToString(), start, "World")).Trim().Split(' ', '\n')[^1]);
+// Another run may just restart the server.
+var shared = "";
+for (var i = 0; shared.Length == 0; i++)
+{
+    try { shared = await anna.Run("share", group.Id.ToString(), start, "World"); }
+    catch (InvalidOperationException e) when (i < 5 && e.Message.Contains("cannot be reached", StringComparison.Ordinal)) { await Task.Delay(1000); }
+}
+var worldId = Guid.Parse(shared.Trim().Split(' ', '\n')[^1]);
 
 var (kills, crashes, restarts, takeovers, saves) = (0, 0, 0, 0, 0);
 var watch = Stopwatch.StartNew();

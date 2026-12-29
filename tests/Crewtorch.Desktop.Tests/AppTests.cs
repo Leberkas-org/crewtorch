@@ -131,7 +131,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         await app.Until(() => app.World.Status.HasUnsentSave && !app.Model.IsOnline, "offline");
         Assert.Contains("cannot be reached", app.World.Text);
         await Pass(TimeSpan.FromMinutes(5));
-        await ben.Until(world, s => s.World?.Hosting is { Activity: HostActivity.Offline }, "Anna is gone");
+        await ben.Until(world, s => s.World?.Hosting is { Activity: HostActivity.Offline } && ben.Client.State.IsOnline, "Anna is gone");
         await ben.Ask(world, new Wish.TakeOver((await ben.Friend.Look(shared)).Hosting!.SessionId));
         await ben.Until(world, Phase.Ready);
         ben.Play.Start();

@@ -86,7 +86,7 @@ public sealed partial class TextTests
     [InlineData("https://github.com/someone/crewtorch/", "1.2.0-beta.1", "https://github.com/someone/crewtorch/tree/v1.2.0-beta.1")]
     [InlineData(null, "1.2.0", null)]
     public void Source_link_belongs_to_the_built_version(string? address, string version, string? link) =>
-        Assert.Equal(link, Platform.Build.SourceOf(address, version)?.ToString());
+        Assert.Equal(link, Protocol.SourceLink.Of(address, version)?.ToString());
 
     static string Repository
     {
