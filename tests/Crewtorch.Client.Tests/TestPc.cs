@@ -145,7 +145,17 @@ sealed class TestPc : IAsyncDisposable
         (client, folder) = (null, null);
     }
 
+    public Task<WebSocket> Connect(Uri address, CancellationToken stop) => Cable.Connect(sockets, address, stop);
     public ClientFolder Folder => folder!;
+    public string WorldFolder(Guid world) => Path.Combine(Data, "worlds", $"localhost_80_{Player.Value}", world.ToString());
+    public Notes Notes(Guid world)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return SharedWorldActor.NotesIn(WorldFolder(world)).Read()!; }
+            catch (Exception e) when (attempt < 50 && e is (IOException or UnauthorizedAccessException)) { Thread.Sleep(5); } // The app is writing.
+        }
+    }
     public WorldStatus? Status(Guid world) => client!.State.Worlds.GetValueOrDefault(world);
 
     public async Task<WorldStatus> Until(Guid world, Func<WorldStatus, bool> fits, string what)

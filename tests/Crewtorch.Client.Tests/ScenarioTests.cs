@@ -381,7 +381,8 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         var half = TestFolder.Save(300, new string('x', 1000))[..700];
         anna.Play.Save(anna.InGame(), half);
         anna.Play.Close();
-        Assert.Contains("not complete", (await anna.Until(world, Question.IsItTheSharedWorld)).Message);
+        Assert.Contains("not complete", (await anna.Until(world, Question.ContinueWithLastSave)).Message);
+        Assert.Contains("not complete", await anna.Client.Ask(world, new Wish.ItIsTheSharedWorld()));
         await IsHead(200, "good");
         await anna.Ask(world, new Wish.ItIsAnotherWorld());
         await anna.Until(world, Phase.Ready);
@@ -395,7 +396,7 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         await anna.Host(world);
         anna.Play.Start();
         anna.Play.Save(anna.InGame(), TestFolder.Save(300, "slow disk")[..60]);
-        await anna.Until(world, Question.IsItTheSharedWorld);
+        await anna.Until(world, Question.ContinueWithLastSave);
         anna.Save(300, "slow disk");
         await IsHead(300, "slow disk");
         await anna.Until(world, s => s.Question == Question.None, "no question");
@@ -484,7 +485,7 @@ public sealed class InterruptionTests(Mongo mongo) : ScenarioTests(mongo)
         anna.StartApp();
         await anna.Quiet(world);
         Assert.Empty(Directory.EnumerateFileSystemEntries(anna.Saves));
-        Assert.Equal(TestFolder.Save(100, "start"), File.ReadAllBytes(Path.Combine(anna.Folder.WorldFolder(world), "library.save")));
+        Assert.Equal(TestFolder.Save(100, "start"), File.ReadAllBytes(Path.Combine(anna.WorldFolder(world), "library.save")));
     }
 
     [Fact]
@@ -492,7 +493,7 @@ public sealed class InterruptionTests(Mongo mongo) : ScenarioTests(mongo)
     {
         await anna.Host(world);
         await anna.StopApp();
-        var notes = Path.Combine(anna.Data, "worlds", world.ToString(), "state.json");
+        var notes = Path.Combine(anna.WorldFolder(world), "state.json");
         foreach (var file in new[] { notes, notes + ".bak" }) File.WriteAllText(file, "{");
         anna.StartApp();
         Assert.Contains("damaged", (await anna.Until(world, Phase.Problem)).Message);

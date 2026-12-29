@@ -95,6 +95,22 @@ public class PlannerTests
     }
 
     [Fact]
+    public void Placing_goes_on_during_the_game_once_the_file_is_visible()
+    {
+        var notes = Hosting with { Placed = null, Step = FileStep.Placing };
+        Assert.IsType<NextStep.Place>(Planner.Next(Now(notes, World(Mine)) with { GameRuns = true, SlotIsUsed = true }));
+        Assert.IsType<NextStep.UndoPlacing>(Planner.Next(Now(notes with { HandBack = true }, World(Mine))));
+    }
+
+    [Fact]
+    public void Hosting_waits_until_the_last_save_is_known_to_be_safe()
+    {
+        var now = Now(Empty with { Pending = new Request.Take(Guid.NewGuid(), Mine, DateTimeOffset.UnixEpoch) }, World(null));
+        Assert.IsType<NextStep.Wait>(Planner.Next(now with { Library = LibraryCheck.Unknown }));
+        Assert.IsType<NextStep.GiveUpRequest>(Planner.Next(now with { Library = LibraryCheck.Lost }));
+    }
+
+    [Fact]
     public void Lost_access_moves_the_copy_out_and_keeps_unsent_saves()
     {
         Assert.IsType<NextStep.AcceptTakeover>(Planner.Next(Now(Hosting, null) with { IsOnline = false, IsRemoved = true }));

@@ -15,7 +15,7 @@ public sealed partial class DirtTownRules : IGameRules
 {
     const int LongestSitePath = 512, LongestEnd = 8 * 1024;
 
-    // Other versions could end differently. For them the end is not checked, so that a game update does not stop everything.
+    // Other versions could end differently. For them it is only reported, so that a game update does not stop everything.
     const uint VersionWithKnownEnd = 41;
     static readonly SearchValues<byte> NameLetters = SearchValues.Create("abcdefghijklmnopqrstuvwxyz0123456789_"u8);
 
@@ -31,9 +31,11 @@ public sealed partial class DirtTownRules : IGameRules
         if (save.ReadAtLeast(rest, rest.Length, throwOnEndOfStream: false) < rest.Length) return null;
         var path = Encoding.UTF8.GetString(rest[..(int)length]);
         if (SitePath().Match(path) is not { Success: true } site) return null;
-        if (BinaryPrimitives.ReadUInt32LittleEndian(start[8..]) == VersionWithKnownEnd && !HasEnd(save)) return null;
+        var tick = BinaryPrimitives.ReadUInt32LittleEndian(rest[(int)length..]);
+        var hasEnd = HasEnd(save);
+        if (!hasEnd && BinaryPrimitives.ReadUInt32LittleEndian(start[8..]) == VersionWithKnownEnd) return null;
         var name = site.Groups["name"].Value;
-        return new(name, Title(name), Convert.ToHexStringLower(start[12..20]), BinaryPrimitives.ReadUInt32LittleEndian(rest[(int)length..]));
+        return new(name, Title(name), Convert.ToHexStringLower(start[12..20]), tick, hasEnd);
     }
 
     /// <summary>False when the game was stopped in the middle of saving. The start of such a file looks fine.</summary>

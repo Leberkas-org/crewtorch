@@ -13,7 +13,7 @@ public abstract record Sighting
     public sealed record Finished(string Copy, string Hash, Stamp Stamp, SaveInfo Info) : Sighting;
 
     /// <summary>The file no longer looks like the shared world.</summary>
-    public sealed record Doubtful(string Reason, Stamp? Stamp) : Sighting;
+    public sealed record Doubtful(string Reason, Stamp? Stamp, bool IsIncomplete = false) : Sighting;
 }
 
 /// <summary>
@@ -60,16 +60,20 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
             SaveInfo? info;
             using (var file = File.OpenRead(copy)) info = rules.Read(file);
             if (hash == knownHash) { SaveFiles.Forget(copy); return new Sighting.Finished("", hash, stamp, knownInfo); }
-            if (info is null) { SaveFiles.Forget(copy); return doubt = new("The save is not complete. The game may have crashed while saving.", stamp); }
-            if (rules.IsSameWorld(knownInfo, info) || stamp == accepted) return new Sighting.Finished(copy, hash, stamp, info);
+            if (info is null) { SaveFiles.Forget(copy); return doubt = new("The save is not complete. The game may have crashed while saving.", stamp, IsIncomplete: true); }
+            var endIsMissing = knownInfo.EndIsKnown && !info.EndIsKnown;
+            if ((rules.IsSameWorld(knownInfo, info) && !endIsMissing) || stamp == accepted) return new Sighting.Finished(copy, hash, stamp, info);
             SaveFiles.Forget(copy);
             return doubt = new(info.Kind != knownInfo.Kind || info.Mark != knownInfo.Mark
                 ? "A different world is in its place."
+                : endIsMissing && info.Progress >= knownInfo.Progress
+                ? "The save ends differently than before. Either the game was updated, or it crashed while saving."
                 : "Its progress is older than what the group already has.", stamp);
         }
         catch (Exception e) when (e is FileNotFoundException or UnauthorizedAccessException || (e is IOException && !IsDiskFull(e)))
         {
             // The game is replacing the file right now.
+            since = now;
             return new Sighting.Busy();
         }
     }

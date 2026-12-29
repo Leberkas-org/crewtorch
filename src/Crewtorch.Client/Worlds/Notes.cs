@@ -43,10 +43,12 @@ public enum FileStep { None, Placing, MovingOut }
 /// <summary>My progress is safe on the server as a side copy, and I still have to choose.</summary>
 public sealed record Choice(Guid VersionId, Guid SeenHeadId);
 
-public sealed record Doubt(string Reason, Stamp? Stamp);
+/// <param name="IsIncomplete">Not a valid save, so it cannot be shared whatever the player says.</param>
+public sealed record Doubt(string Reason, Stamp? Stamp, bool IsIncomplete = false);
 
-/// <param name="FileName">The name it had in the game folder.</param>
-public sealed record LibraryCopy(Guid VersionId, string FileName, string Hash, SaveInfo Info, string GameBuild, DateTimeOffset SavedAt, DateTimeOffset KeptSince);
+/// <param name="FileName">The name it had in the game folder, or empty when that file now belongs to the player.</param>
+/// <param name="IsGivenUp">The player chose the other version, so it is never offered again.</param>
+public sealed record LibraryCopy(Guid VersionId, string FileName, string Hash, SaveInfo Info, string GameBuild, DateTimeOffset SavedAt, DateTimeOffset KeptSince, bool IsGivenUp = false);
 
 /// <summary>Everything this PC knows about one shared world. Written to disk after every change.</summary>
 /// <param name="BasedOn">The stored version the local save continues.</param>
@@ -70,6 +72,9 @@ public sealed record Notes(Guid WorldId, Guid GroupId, string Game)
     public Stamp? Accepted { get; init; }
     public FileStep Step { get; init; }
     public LibraryCopy? Library { get; init; }
+
+    /// <summary>The player chose the other version, and the placed save is only waiting to be moved out.</summary>
+    public bool IsGivenUp { get; init; }
 
     /// <summary>Something would be forgotten if this world were ignored.</summary>
     [JsonIgnore]

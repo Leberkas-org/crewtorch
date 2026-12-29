@@ -43,6 +43,14 @@ The system SHALL stop uploading and ask the player when the file no longer looks
 - **WHEN** the file's progress is behind the last known version
 - **THEN** nothing is uploaded and the player is asked what to do
 
+#### Scenario: Player confirms a doubtful save
+- **WHEN** the player says that a doubtful save is the shared world
+- **THEN** it is uploaded and the version before it stays in the history
+
+#### Scenario: Game update changes the format
+- **WHEN** a save of an unknown format no longer ends like the ones before
+- **THEN** nothing is uploaded and the player is asked what to do
+
 ### Requirement: Game log is optional
 The system SHALL detect saves correctly without any information from the game's log.
 

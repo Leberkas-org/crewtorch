@@ -12,7 +12,8 @@ namespace Crewtorch.Games;
 /// <param name="Title">The name the game shows for this kind.</param>
 /// <param name="Mark">Stays the same for all saves of a world.</param>
 /// <param name="Progress">Grows while a world is played.</param>
-public sealed record SaveInfo(string Kind, string Title, string Mark, long Progress);
+/// <param name="EndIsKnown">The end of the file was recognised, so the save is complete. False only for formats this app does not know.</param>
+public sealed record SaveInfo(string Kind, string Title, string Mark, long Progress, bool EndIsKnown = true);
 
 public sealed record FoundSave(string Path, SaveInfo Info, long Size, DateTimeOffset SavedAt)
 {

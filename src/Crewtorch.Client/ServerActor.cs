@@ -14,22 +14,33 @@ sealed record ServerParts(
     Func<string, Game?> Games, Action<LiveMessage> Send, Action<ClientState> Publish, TimeSpan LookEvery);
 
 /// <summary>Keeps what the server said last, and one <see cref="SharedWorldActor"/> per world of a known game.</summary>
-sealed class ServerActor : ReceiveActor
+sealed class ServerActor : ReceiveActor, IWithTimers
 {
     public sealed record Line(bool IsOnline, string? Problem);
     public sealed record ForWorld(Guid World, object Message);
 
-    readonly ClientFolder folder;
+    sealed record ReadAgain(Guid World);
+
+    readonly AccountFolder folder;
+    readonly Func<bool> uploadOnlyAtEnd;
     readonly ServerParts parts;
     readonly Dictionary<Guid, IActorRef> actors = [];
     readonly Dictionary<Guid, World> worlds = [];
-    readonly HashSet<Guid> damaged = [];
+    /// <summary>Worlds whose notes cannot be read, and why. Nothing of them may be touched.</summary>
+    readonly Dictionary<Guid, string> unreadable = [];
     ClientState state = ClientState.Start;
     bool hasSnapshot;
 
-    public ServerActor(ClientFolder folder, ServerParts parts)
+    public ITimerScheduler Timers { get; set; } = null!;
+
+    public ServerActor(AccountFolder folder, Func<bool> uploadOnlyAtEnd, ServerParts parts)
     {
-        (this.folder, this.parts) = (folder, parts);
+        (this.folder, this.uploadOnlyAtEnd, this.parts) = (folder, uploadOnlyAtEnd, parts);
+        Receive<ReadAgain>(m =>
+        {
+            Load(m.World);
+            if (hasSnapshot || actors.ContainsKey(m.World)) Update(m.World);
+        });
         Receive<Line>(m =>
         {
             if (!m.IsOnline) hasSnapshot = false;
@@ -84,9 +95,25 @@ sealed class ServerActor : ReceiveActor
     protected override void PreStart()
     {
         // Unfinished work continues even before the server can be reached.
-        foreach (var (id, notes) in folder.AllNotes())
-            if (notes is not null) Start(notes);
-            else damaged.Add(id);
+        foreach (var id in folder.Worlds()) Load(id);
+    }
+
+    void Load(Guid id)
+    {
+        unreadable.Remove(id);
+        try
+        {
+            if (folder.Read(id) is { } notes) Start(notes);
+        }
+        catch (InvalidDataException)
+        {
+            unreadable[id] = $"The notes about this world on this PC are damaged. Nothing was changed. Its files are in {folder.WorldFolder(id)}.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            unreadable[id] = $"The notes about this world cannot be read right now: {e.Message}";
+            Timers.StartSingleTimer(id, new ReadAgain(id), TimeSpan.FromSeconds(2));
+        }
     }
 
     void Publish(ClientState next)
@@ -97,13 +124,9 @@ sealed class ServerActor : ReceiveActor
 
     void Update(Guid id)
     {
-        if (damaged.Contains(id) && worlds.TryGetValue(id, out var broken))
+        if (unreadable.TryGetValue(id, out var why))
         {
-            Publish(state with
-            {
-                Worlds = state.Worlds.SetItem(id, new(id, broken.GroupId, broken, Phase.Problem, false,
-                $"The notes about this world on this PC are damaged. Nothing was changed. Its files are in {folder.WorldFolder(id)}."))
-            });
+            if (worlds.TryGetValue(id, out var broken)) Publish(state with { Worlds = state.Worlds.SetItem(id, new(id, broken.GroupId, broken, Phase.Problem, false, why)) });
             return;
         }
         if (worlds.TryGetValue(id, out var world) && !actors.ContainsKey(id)) Start(new Notes(id, world.GroupId, world.Game));
@@ -117,7 +140,7 @@ sealed class ServerActor : ReceiveActor
         if (parts.Games(notes.Game) is not { } game) return;
         var self = Self;
         var world = new WorldParts(game, parts.Player, parts.Api, parts.Transfers, parts.Files, parts.Watch(game), parts.Clock,
-            status => self.Tell(status), parts.Send, () => folder.Settings.UploadOnlyAtEnd, parts.LookEvery);
+            status => self.Tell(status), parts.Send, uploadOnlyAtEnd, parts.LookEvery);
         var where = folder.WorldFolder(notes.WorldId);
         actors[notes.WorldId] = Context.ActorOf(Props.Create(() => new SharedWorldActor(notes, where, world)), notes.WorldId.ToString());
     }

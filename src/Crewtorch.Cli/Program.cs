@@ -56,8 +56,6 @@ async Task<int> Run()
     if (args is ["sign-in", var address])
     {
         if (!Uri.TryCreate(address, UriKind.Absolute, out var server) || server.Scheme is not ("https" or "http")) throw new Stop("The server address is not valid.");
-        if (folder.AllNotes().Any(n => n.Notes is null or { IsActive: true }) && folder.SignedIn() is { } old && old.Server != server)
-            throw new Stop("Some worlds are not finished on the other server. Hand them back first.");
         using var anonymous = new ServerApi(server, null);
         await anonymous.Info(stop.Token);
         var signedIn = await SteamSignIn.Run(anonymous, Environment.MachineName, page =>
@@ -168,12 +166,13 @@ async Task<int> Work(CrewClient client, ServerApi api)
                 "stay" => new Wish.KeepHosting(),
                 "push" => new Wish.PushMine(),
                 "pull" => new Wish.PullTheirs(),
+                "ok" => Now().Question == Question.StopFollowing ? new Wish.StopFollowing() : new Wish.ItIsAnotherWorld(),
                 "yes" => Now().Question == Question.PlaceInOlderGame ? new Wish.PlaceInOlderGame()
                     : Now().Question == Question.OfferLibraryCopy ? new Wish.UploadLibraryCopy() : new Wish.ItIsTheSharedWorld(),
                 "no" => Now().Question == Question.OfferLibraryCopy ? new Wish.ForgetLibraryCopy() : new Wish.ItIsAnotherWorld(),
                 _ => null,
             };
-            var problem = typed is null ? "Known words: back, stay, push, pull, yes, no" : await client.Ask(world, typed);
+            var problem = typed is null ? "Known words: back, stay, push, pull, yes, no, ok" : await client.Ask(world, typed);
             if (problem is not null) Console.WriteLine(problem);
         }
     }, typing.Token);
@@ -241,6 +240,8 @@ sealed class Printer
                 {
                     Question.PushOrPull => " Type push or pull.",
                     Question.IsItTheSharedWorld => " Is it still the shared world? Type yes or no.",
+                    Question.ContinueWithLastSave => " Type ok to go on with the last complete save. The broken file stays in the game folder.",
+                    Question.StopFollowing => " Type ok to stop sharing. The save stays in the game folder of this PC.",
                     Question.PlaceInOlderGame => "It was saved by a newer version of the game. Update the game, or type yes to go on anyway.",
                     Question.OfferLibraryCopy => "The server does not know your last save. Type yes to upload it, or no.",
                     _ => "",

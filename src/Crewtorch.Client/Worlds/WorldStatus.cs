@@ -33,11 +33,17 @@ public enum Question
     /// <summary>The file in the game folder may not be the shared world any more.</summary>
     IsItTheSharedWorld,
 
+    /// <summary>The save is not complete. The only answer is to go on with the last good version.</summary>
+    ContinueWithLastSave,
+
     /// <summary>The world was saved by a newer version of the game.</summary>
     PlaceInOlderGame,
 
     /// <summary>The server does not know the last version this PC handed back.</summary>
     OfferLibraryCopy,
+
+    /// <summary>The player lost access while a save was waiting. It can only stay on this PC.</summary>
+    StopFollowing,
 }
 
 /// <summary>What the player sees about one world on this PC.</summary>

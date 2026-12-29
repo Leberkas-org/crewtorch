@@ -58,7 +58,7 @@ for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn+
         crashes++;
         await client.Says("not complete");
         var half = SaveFiles.Hash(placed);
-        client.Type("no");
+        client.Type("ok");
         await client.Says(": Ready.");
         if (last is not null) await IsStored(last, "after a crash of the game");
         client.Type("back");

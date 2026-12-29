@@ -37,6 +37,11 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
 
     public static bool Has(string path, string hash) => File.Exists(path) && Hash(path) == hash;
 
+    static string TemporaryFor(string target, string hash) => Path.Combine(Path.GetDirectoryName(target)!, TemporaryPrefix + hash[..16] + ".tmp");
+
+    /// <summary>Removes what <see cref="Place"/> left behind before the file became visible.</summary>
+    public static void ForgetPlacing(string target, string hash) => TryForget(TemporaryFor(target, hash));
+
     /// <summary>
     /// Puts a checked file into a game folder under a name that must be free. The file appears there complete or not
     /// at all, and the source is removed only afterwards. Can be repeated after an interruption.
@@ -44,7 +49,7 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
     public void Place(string source, string target, string hash)
     {
         RefuseLinks(target);
-        var temporary = Path.Combine(Path.GetDirectoryName(target)!, TemporaryPrefix + hash[..16] + ".tmp");
+        var temporary = TemporaryFor(target, hash);
         if (File.Exists(target))
         {
             // Only possible when an earlier attempt got this far: the name was free when it was chosen.
@@ -85,8 +90,23 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
         else if (!Has(target, hash)) throw new UnexpectedFileException($"{Path.GetFileName(source)} is gone.");
     }
 
-    /// <returns>The hash, or null when the file changed while it was copied.</returns>
+    /// <returns>The hash, or null when the file changed while it was copied. The target exists only when there is a hash.</returns>
     public static string? CopyUnchanged(string source, string target)
+    {
+        try
+        {
+            if (CopyIfUnchanged(source, target) is { } hash) return hash;
+        }
+        catch
+        {
+            TryForget(target); // Otherwise every attempt on a full disk would leave a part behind.
+            throw;
+        }
+        Forget(target);
+        return null;
+    }
+
+    static string? CopyIfUnchanged(string source, string target)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var before = Stamp.Of(source);
@@ -101,14 +121,19 @@ public sealed class SaveFiles(Action<string>? checkpoint = null)
             to.Flush(flushToDisk: true);
             hash = Convert.ToHexStringLower(sha.Hash!);
         }
-        if (before is not null && before == Stamp.Of(source) && new FileInfo(target).Length == before.Size) return hash;
-        Forget(target);
-        return null;
+        return before is not null && before == Stamp.Of(source) && new FileInfo(target).Length == before.Size ? hash : null;
     }
 
     public static void Forget(string path)
     {
         if (File.Exists(path)) File.Delete(path);
+    }
+
+    /// <summary>For leftovers. A virus scanner can hold them for a moment, and that must not stop anything.</summary>
+    public static void TryForget(string path)
+    {
+        try { Forget(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static void CopyChecked(string source, string target, string hash)

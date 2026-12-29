@@ -46,7 +46,10 @@ public sealed class ClientFolder : IDisposable
     public static string Default => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrewtorchData");
 
     public string Root { get; }
-    public string WorldFolder(Guid world) => Path.Combine(Root, "worlds", world.ToString());
+
+    /// <summary>Notes describe files in the game folder of one Steam account, so no other account may use them.</summary>
+    public AccountFolder For(Uri server, SteamId player) =>
+        new(Path.Combine(Root, "worlds", $"{server.IdnHost.Replace(':', '-')}_{server.Port}_{player.Value}"));
 
     public Settings Settings
     {
@@ -79,29 +82,21 @@ public sealed class ClientFolder : IDisposable
         SaveFiles.Forget(account.Path + ".bak");
     }
 
-    /// <returns>Without notes when they are damaged. Then nothing of that world may be touched.</returns>
-    public IEnumerable<(Guid World, Notes? Notes)> AllNotes()
-    {
-        var worlds = Path.Combine(Root, "worlds");
-        if (!Directory.Exists(worlds)) yield break;
-        foreach (var folder in Directory.EnumerateDirectories(worlds))
-        {
-            if (!Guid.TryParse(Path.GetFileName(folder), out var world)) continue;
-            Notes? notes;
-            try
-            {
-                notes = SharedWorldActor.NotesIn(folder).Read();
-                if (notes is null) continue;
-            }
-            catch (InvalidDataException)
-            {
-                notes = null;
-            }
-            yield return (world, notes);
-        }
-    }
-
     public void Dispose() => claim.Dispose();
+}
+
+/// <summary>The notes and copies of one player on one server.</summary>
+public sealed class AccountFolder(string root)
+{
+    public string WorldFolder(Guid world) => Path.Combine(root, world.ToString());
+
+    public IEnumerable<Guid> Worlds() => !Directory.Exists(root) ? [] : Directory.EnumerateDirectories(root)
+        .Select(f => Guid.TryParse(Path.GetFileName(f), out var world) ? world : (Guid?)null).OfType<Guid>().ToList();
+
+    /// <returns>Null when there are none.</returns>
+    /// <exception cref="InvalidDataException">They are damaged. Nothing of that world may be touched.</exception>
+    /// <exception cref="IOException">Another program is using them right now.</exception>
+    public Notes? Read(Guid world) => SharedWorldActor.NotesIn(WorldFolder(world)).Read();
 }
 
 /// <summary>Everything the player sees. A new one is made for every change.</summary>
@@ -131,7 +126,7 @@ public sealed class CrewClient : IAsyncDisposable
         LiveLine? live = null;
         var parts = new ServerParts(api, player, new Transfers(system.Materializer()), files ?? new(), time,
             watchFor, games ?? Game.Find, message => live!.Send(message), Publish, lookEvery ?? TimeSpan.FromSeconds(1));
-        server = system.ActorOf(Props.Create(() => new ServerActor(folder, parts)), "server");
+        server = system.ActorOf(Props.Create(() => new ServerActor(folder.For(api.Server, player), () => folder.Settings.UploadOnlyAtEnd, parts)), "server");
         live = new(api, message => server.Tell(message), (online, why) => server.Tell(new ServerActor.Line(online, why)), time) { Connector = connector };
         line = live.Run(stopping.Token);
     }

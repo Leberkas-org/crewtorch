@@ -17,15 +17,26 @@ public abstract record NextStep
     public sealed record AskToHandBack(Guid SessionId, Guid LastVersionId) : NextStep;
     public sealed record AcceptTakeover : NextStep;
     public sealed record MoveOut : NextStep;
+    public sealed record UndoPlacing : NextStep;
+
+    /// <summary>A hand-back whose answer is missing, but the player went on playing.</summary>
+    public sealed record CheckHandBack(Guid SessionId) : NextStep;
+
+    /// <summary>I am hosting, but the server's version is not the one my save continues.</summary>
+    public sealed record CheckHead(Guid SessionId) : NextStep;
 }
 
 /// <param name="World">The newest state from the server, or null while it is not known.</param>
 /// <param name="IsRemoved">The server is reachable and does not know this world for this player any more.</param>
 /// <param name="IsSettled">The placed file is exactly what the notes say.</param>
 /// <param name="InstalledBuild">Null when it is unknown.</param>
+/// <param name="SlotIsUsed">While placing: the file is already in the game folder.</param>
+/// <param name="Library">Whether the server still has the version that was handed back last.</param>
 public sealed record Situation(
     Notes Notes, World? World, bool IsOnline, bool IsRemoved, bool GameRuns, bool IsSettled, bool UploadOnlyAtEnd,
-    string? InstalledBuild, DateTimeOffset Now);
+    string? InstalledBuild, DateTimeOffset Now, bool SlotIsUsed = false, LibraryCheck Library = LibraryCheck.Known);
+
+public enum LibraryCheck { Unknown, Known, Lost }
 
 /// <summary>
 /// Decides what happens next. It has no memory and touches nothing, so after a crash the same notes lead to the same step.
@@ -40,7 +51,11 @@ public static class Planner
         var n = s.Notes;
 
         // An interrupted file step comes first, because everything else relies on where the files are.
-        if (n.Step == FileStep.Placing) return s.GameRuns ? new NextStep.Wait("Close the game to finish placing the world.") : new NextStep.Place();
+        if (n.Step == FileStep.Placing)
+            // Once the file is there, the game may have loaded it, and then it must be followed.
+            return s.SlotIsUsed ? new NextStep.Place()
+                : n.HandBack ? new NextStep.UndoPlacing()
+                : s.GameRuns ? new NextStep.Wait("Close the game to finish placing the world.") : new NextStep.Place();
         if (n.Step == FileStep.MovingOut) return s.GameRuns ? new NextStep.Wait("Close the game to finish moving the world.") : new NextStep.MoveOut();
 
         if (n.Pending is { } pending) return ForRequest(s, pending);
@@ -75,8 +90,18 @@ public static class Planner
             var (session, askedAt) = pending is Request.Take take ? (take.SessionId, take.AskedAt)
                 : pending is Request.Replace replace ? (replace.SessionId, replace.AskedAt) : default;
             // It may have worked without the answer arriving. Then asking again returns that answer.
-            if (s.World?.Hosting?.SessionId != session && s.Now - askedAt > HostingPatience)
-                return new NextStep.GiveUpRequest("The server did not answer in time. Click Host again if you still want to.");
+            if (s.World?.Hosting?.SessionId != session)
+            {
+                if (s.Now - askedAt > HostingPatience) return new NextStep.GiveUpRequest("The server did not answer in time. Click Host again if you still want to.");
+                // Hosting ends with a new library copy, so the old one must not be the only one of its kind.
+                if (s.Library == LibraryCheck.Unknown) return new NextStep.Wait("Checking that the server has your last save.");
+                if (s.Library == LibraryCheck.Lost) return new NextStep.GiveUpRequest("Decide first what happens with the save the server does not know.");
+            }
+        }
+        if (pending is Request.Return back && s.Notes.Placed is not null)
+        {
+            if (s.GameRuns || !s.Notes.Queue.IsEmpty) return new NextStep.CheckHandBack(back.SessionId);
+            if (!s.IsSettled) return new NextStep.Wait();
         }
         return new NextStep.SendRequest(pending);
     }
@@ -86,9 +111,9 @@ public static class Planner
         if (s.IsRemoved) return new NextStep.Wait("You no longer have access to this world. Your save is kept on this PC.");
         if (!s.IsOnline || s.World is not { } world) return new NextStep.Wait("Your save is uploaded as soon as the server can be reached.");
         if (first.RequestId is not null) return new NextStep.Upload(first);
-        if (s.UploadOnlyAtEnd && s.GameRuns) return null;
 
         var isHost = s.Notes.SessionId is { } mine && world.Hosting?.SessionId == mine;
+        if (s.UploadOnlyAtEnd && s.GameRuns && isHost) return null;
         return new NextStep.PrepareCommit(first, AsSideCopy: !isHost || world.Head.Id != s.Notes.BasedOn);
     }
 
@@ -96,6 +121,9 @@ public static class Planner
     {
         var n = s.Notes;
         if (n.Doubt is not null) return new NextStep.Wait();
+        // Normally only the host changes the head. After a restored backup the server can have an older one.
+        if (s.IsOnline && s.World is { } world && world.Hosting?.SessionId == session && world.Head.Id != n.BasedOn && n.Queue.IsEmpty && (n.Placed is null || s.IsSettled))
+            return new NextStep.CheckHead(session);
         if (n.Placed is null)
         {
             if (n.Incoming is { } incoming && incoming.VersionId == n.Wanted)

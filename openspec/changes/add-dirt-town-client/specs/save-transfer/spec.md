@@ -38,9 +38,21 @@ The system SHALL continue an interrupted transfer after the app or PC restarts.
 - **WHEN** the PC restarts while the last save is being uploaded
 - **THEN** the app finishes the upload after it starts and the session stays open until then
 
+#### Scenario: Waiting copy is lost
+- **WHEN** another program deletes or damages a copy that waits for its upload
+- **THEN** it is copied again from the game folder if possible, and later saves are uploaded in any case
+
+#### Scenario: Playing on after an unanswered hand-back
+- **WHEN** the player plays on while the hand-back has not reached the server
+- **THEN** the new save is uploaded first and the world is handed back afterwards
+
 ### Requirement: Progress and errors
 The system SHALL show the progress of a transfer and the reason when it cannot continue.
 
 #### Scenario: Sign-in was revoked
 - **WHEN** the server refuses the device during an upload
 - **THEN** the save is kept locally and the player is asked to sign in
+
+#### Scenario: Access was lost
+- **WHEN** a save is waiting and the player no longer has access to the world
+- **THEN** the player can stop following the world and the save stays on the PC
