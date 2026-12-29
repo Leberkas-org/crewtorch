@@ -1,0 +1,33 @@
+# For trying the server on your own PC: docker compose up --build
+services:
+  server:
+    build:
+      context: .
+      dockerfile: src/Crewtorch.Server/Dockerfile
+    environment:
+      CREWTORCH_PUBLIC_URL: ${CREWTORCH_PUBLIC_URL:-http://localhost:8080}
+      CREWTORCH_MONGODB: mongodb://db
+      CREWTORCH_ANYONE_CAN_CREATE_GROUPS: "true"
+    ports:
+      - "127.0.0.1:${CREWTORCH_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  db:
+    image: mongo:8
+    volumes:
+      - db:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
+      interval: 5s
+      timeout: 10s
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+volumes:
+  db:

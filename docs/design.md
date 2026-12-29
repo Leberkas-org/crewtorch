@@ -162,8 +162,8 @@ One repository, .NET 10, central package management.
 ### Server
 
 - One `WorldActor` per active world handles all changes to that world one after another: sessions, commits, restore, retention. It loads its state from MongoDB and stops when idle.
-- One `GroupActor` per active group handles membership and sends live events to connected members.
-- One actor per WebSocket connection tracks presence.
+- One actor knows the open WebSocket connections, sends live events to the members of each group and notices silent hosts.
+- A group with its members is one document, changed by conditional updates.
 - MongoDB documents are the source of truth. There is no event sourcing, because the version history already is the record that matters, and plain documents are easier to back up and inspect.
 - One server process, no cluster. Every head change is also a conditional update on the expected head, so a second process started by mistake cannot corrupt a world.
 
@@ -186,7 +186,7 @@ A cleanup job deletes chunks that no version uses and that were not touched for 
 
 ### Collections
 
-`users`, `devices`, `groups` (with members), `invites`, `worlds` (with head and current session), `versions` (with file list), `chunks`, `loginAttempts`.
+`users`, `devices`, `groups` (with members), `invites`, `worlds` (with head, current session and version list), `versions` (file lists), `chunks`, `loginAttempts`.
 
 ### API
 
