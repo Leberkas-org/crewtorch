@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading.Channels;
@@ -10,17 +11,23 @@ static class LiveSocket
 {
     const int LargestMessage = 16 * 1024;
 
+    // An app sends a few messages a minute. All connections share one actor, so nobody may keep it busy.
+    const int MostMessages = 100;
+    static readonly TimeSpan MostMessagesIn = TimeSpan.FromSeconds(10), LongestSend = TimeSpan.FromSeconds(20);
+
     public static async Task Handle(HttpContext context, Caller caller, LiveUpdates live, IHostApplicationLifetime app)
     {
         if (!context.WebSockets.IsWebSocketRequest) throw ProblemException.Invalid("This address needs a WebSocket.");
         using var socket = await context.WebSockets.AcceptWebSocketAsync();
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, app.ApplicationStopping);
-        var messages = Channel.CreateBounded<LiveMessage>(256);
-        var connection = new Connection(Guid.NewGuid(), caller.Player, caller.Device, messages.Writer);
+        // Not disposed, because the actor may still use it. It holds nothing that needs that.
+        var cut = new CancellationTokenSource();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, app.ApplicationStopping, cut.Token);
+        var messages = Channel.CreateBounded<LiveMessage>(64);
+        var connection = new Connection(Guid.NewGuid(), caller.Player, caller.Device, messages.Writer, cut);
         live.Connected(connection);
         try
         {
-            var sending = Send(socket, messages.Reader, stop.Token);
+            var sending = Send(socket, messages.Reader, cut, stop.Token);
             await Task.WhenAny(sending, Receive(socket, connection, live, stop.Token));
             await stop.CancelAsync();
         }
@@ -32,10 +39,14 @@ static class LiveSocket
         }
     }
 
-    static async Task Send(WebSocket socket, ChannelReader<LiveMessage> messages, CancellationToken stop)
+    static async Task Send(WebSocket socket, ChannelReader<LiveMessage> messages, CancellationTokenSource cut, CancellationToken stop)
     {
         await foreach (var message in messages.ReadAllAsync(stop))
+        {
+            using var patience = new CancellationTokenSource(LongestSend);
+            using var _ = patience.Token.Register(cut.Cancel);
             await socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message, ProtocolJson.Default.LiveMessage), WebSocketMessageType.Text, true, stop);
+        }
         using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, soon.Token);
     }
@@ -43,8 +54,11 @@ static class LiveSocket
     static async Task Receive(WebSocket socket, Connection connection, LiveUpdates live, CancellationToken stop)
     {
         var buffer = new byte[LargestMessage];
+        var (count, since) = (0, Stopwatch.GetTimestamp());
         while (true)
         {
+            if (Stopwatch.GetElapsedTime(since) > MostMessagesIn) (count, since) = (0, Stopwatch.GetTimestamp());
+            if (++count > MostMessages) return;
             var length = 0;
             ValueWebSocketReceiveResult part;
             do

@@ -36,7 +36,7 @@ public sealed class WorldTests(Mongo mongo) : IClassFixture<Mongo>, IDisposable
         await ben.HandBack(world, session, world.Head.Id);
         await anna.Delete(Friend.Url(world));
         Assert.Empty(await anna.Get<ImmutableList<World>>($"/v1/groups/{group}/worlds"));
-        Assert.Equal(0, await server.Db.Versions.CountDocumentsAsync(_ => true));
+        Assert.Equal(0, await server.Db.Versions.CountDocumentsAsync(v => v.WorldId == world.Id));
     }
 
     [Fact]

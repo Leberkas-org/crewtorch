@@ -61,4 +61,8 @@ The system SHALL enforce a largest version size (default 1 GB) and a storage lim
 
 #### Scenario: Group fills up during a session
 - **WHEN** the limit is reached while somebody is hosting
-- **THEN** that session's uploads and side copies are still accepted
+- **THEN** that session's uploads and side copies are still accepted, up to four times the largest version size above the limit
+
+#### Scenario: Unfinished uploads
+- **WHEN** a member uploads parts without end and never commits a version
+- **THEN** no more parts are accepted once the group is that far above its limit

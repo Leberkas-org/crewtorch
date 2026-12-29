@@ -30,6 +30,7 @@ sealed class TestServer(string mongo, params (string Name, string Value)[] setti
     public FakeSteam Steam { get; } = new();
     public ConcurrentQueue<string> Log { get; } = [];
     public string DatabaseName { get; init; } = "test_" + Guid.NewGuid().ToString("N");
+    public Action<IServiceCollection>? Extra { get; init; }
     public Database Db => Services.GetRequiredService<Database>();
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -44,6 +45,7 @@ sealed class TestServer(string mongo, params (string Name, string Value)[] setti
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddHttpClient<SteamClient>().ConfigurePrimaryHttpMessageHandler(() => Steam);
+            Extra?.Invoke(services);
         });
     }
 

@@ -74,11 +74,16 @@ static class GroupRoutes
             var gone = Wire.SteamId(player);
             if (gone == caller.Player) await access.Member(group, caller);
             else await access.Admin(group, caller);
-            await ChangeMember(db, group, gone, needsOtherAdmin: true, Builders<GroupDoc>.Update.PullFilter(g => g.Members, m => m.SteamId == player));
+            if (await db.Groups.Find(g => g.Id == group && g.Members.Any(m => m.SteamId == player)).AnyAsync())
+                await ChangeMember(db, group, gone, needsOtherAdmin: true, Builders<GroupDoc>.Update.PullFilter(g => g.Members, m => m.SteamId == player));
 
-            foreach (var world in await db.Worlds.Find(w => w.GroupId == group && w.Session!.Host == player).Project(w => w.Id).ToListAsync())
-                await worlds.Ask(new EndForRemovedMember(world, gone, caller.Player));
+            // From here on everything can be repeated, in case the server stops in between.
             live.MemberRemoved(group, gone);
+            // Whoever is removed may know links that were not used yet.
+            await db.Invites.DeleteManyAsync(i => i.GroupId == group);
+            // Every world is asked, because one could be starting a session for this player right now.
+            foreach (var world in await db.Worlds.Find(w => w.GroupId == group).Project(w => w.Id).ToListAsync())
+                await worlds.Ask(new EndForRemovedMember(world, gone, caller.Player));
             return Results.NoContent();
         });
 

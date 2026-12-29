@@ -69,8 +69,11 @@ sealed class WorldStore(Database db, ChunkStore chunks, ServerSettings settings,
         }
         catch (MongoWriteException e) when (e.IsDuplicateKey())
         {
-            await chunks.RemoveVersion(world.Head, null, default);
-            throw NameTaken();
+            // Never remove the version here: another attempt of the same request may have stored the world with it.
+            // If nobody did, cleanup finds the version later.
+            throw await db.Worlds.Find(w => w.Id == world.Id).AnyAsync()
+                ? new ProblemException(503, Codes.TryAgain, "The world was stored by another request. Try again.")
+                : NameTaken();
         }
     }
 

@@ -8,8 +8,8 @@ using MongoDB.Driver;
 
 namespace Crewtorch.Server.Live;
 
-/// <summary>One open WebSocket. Completing the channel closes it.</summary>
-sealed record Connection(Guid Id, SteamId Player, Guid Device, ChannelWriter<LiveMessage> Out);
+/// <summary>One open WebSocket. Completing the channel closes it, and <c>Cut</c> ends it even when the app no longer reads.</summary>
+sealed record Connection(Guid Id, SteamId Player, Guid Device, ChannelWriter<LiveMessage> Out, CancellationTokenSource Cut);
 
 /// <summary>What the rest of the server tells connected apps.</summary>
 sealed class LiveUpdates(IRequiredActor<LiveActor> actor)
@@ -47,6 +47,7 @@ sealed class LiveActor : ReceiveActor
     public sealed class Tick { public static readonly Tick Instance = new(); }
 
     static readonly TimeSpan PingEvery = TimeSpan.FromSeconds(30);
+    const int MostPerPlayer = 10;
 
     readonly Database db;
     readonly Views views;
@@ -74,6 +75,8 @@ sealed class LiveActor : ReceiveActor
 
         On<Connection>(async connection =>
         {
+            var others = connections.Values.Where(c => c.Connection.Player == connection.Player).OrderBy(c => c.LastHeard).ToList();
+            if (others.Count >= MostPerPlayer) Close(others[0].Connection.Id);
             connections[connection.Id] = (connection, clock.GetUtcNow());
             // The device may have been revoked after the request was accepted.
             if (!await db.Devices.Find(d => d.Id == connection.Device).AnyAsync()) { Close(connection.Id); return; }
@@ -206,7 +209,9 @@ sealed class LiveActor : ReceiveActor
 
     void Close(Guid id)
     {
-        if (connections.Remove(id, out var entry)) entry.Connection.Out.TryComplete();
+        if (!connections.Remove(id, out var entry)) return;
+        entry.Connection.Out.TryComplete();
+        entry.Connection.Cut.CancelAfter(TimeSpan.FromSeconds(5));
     }
 
     List<Connection> Of(SteamId player) => [.. connections.Values.Select(c => c.Connection).Where(c => c.Player == player)];

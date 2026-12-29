@@ -81,8 +81,18 @@ var app = builder.Build();
 if (args is ["check-data", ..]) return await app.Services.GetRequiredService<DataCheck>().Run(Console.Out, default) ? 0 : 1;
 
 await app.Services.GetRequiredService<Database>().CreateIndexes(default);
-app.UseForwardedHeaders();
 var errors = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Crewtorch.Server.Requests");
+app.UseForwardedHeaders();
+var hasWarned = 0;
+app.Use((context, next) =>
+{
+    // The header is still there and nothing was taken from it, so the proxy is not trusted.
+    if (context.Request.Headers.ContainsKey("X-Forwarded-For") && !context.Request.Headers.ContainsKey("X-Original-For")
+        && Interlocked.Exchange(ref hasWarned, 1) == 0)
+        errors.LogWarning("Requests come through a proxy at {Address} that is not listed in CREWTORCH_TRUSTED_PROXIES. "
+            + "All players share one limit for sign-in attempts until it is.", context.Connection.RemoteIpAddress);
+    return next(context);
+});
 app.Use((context, next) => ProblemResults.Handle(context, next, errors));
 app.UseRouting();
 app.UseRateLimiter();

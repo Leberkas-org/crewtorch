@@ -49,6 +49,9 @@ sealed class WorldActor : ReceiveActor
         On<ApplyRetention>(async _ =>
         {
             await Load();
+            // Normally done when the member is removed. This catches what a crash at that moment has left.
+            if (world is { State.Session.Host: var host } current && (await store.Group(current.Doc.GroupId))?.Find(host) is null)
+                await EndForRemoved(new(id, host, host));
             await Retain();
             return Akka.Done.Instance;
         });
@@ -70,6 +73,8 @@ sealed class WorldActor : ReceiveActor
             world = null;
             Sender.Tell(new Status.Failure(e));
         }
+        // Anybody can ask for a world that does not exist. That must not cost memory.
+        if (world is null) Context.Parent.Tell(new WorldsActor.Idle(id));
     });
 
     async Task Load() => world ??= await store.Load(id);
@@ -217,8 +222,8 @@ sealed class WorldActor : ReceiveActor
         }
     }
 
-    static ProblemException GroupFull() =>
-        new(409, Codes.GroupFull, "The group has used up its storage. An admin can make room by deleting old versions.");
+    internal static ProblemException GroupFull() =>
+        new(409, Codes.GroupFull, "The group has used up its storage. An admin can make room by deleting old versions. The space is free a day later.");
 }
 
 /// <summary>Starts a <see cref="WorldActor"/> when it is needed and stops it when it is idle.</summary>

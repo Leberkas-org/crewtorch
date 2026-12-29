@@ -22,10 +22,12 @@ static class WorldRoutes
             if (body.Hashes.Count > 5000 || !body.Hashes.All(Wire.IsHash)) throw ProblemException.Invalid("The list of hashes is not valid.");
             return new MissingChunks(await store.FindMissing(group, body.Hashes, stop));
         });
-        chunks.MapPut("/{hash}", async (Guid group, string hash, HttpRequest request, Caller caller, GroupAccess access, ChunkStore store, CancellationToken stop) =>
+        chunks.MapPut("/{hash}", async (Guid group, string hash, HttpRequest request, Caller caller, GroupAccess access, ChunkStore store, ServerSettings settings, CancellationToken stop) =>
         {
             await access.Member(group, caller);
             if (!Wire.IsHash(hash)) throw ProblemException.Invalid("Not a SHA-256 hash.");
+            // Unfinished uploads count too, so without this check they could fill the disk.
+            if (await store.UsedBytes(group, stop) >= settings.GroupHardLimitBytes) throw WorldActor.GroupFull();
             await store.Put(group, hash, await ReadChunk(request, stop), stop);
             return Results.NoContent();
         });
@@ -46,6 +48,13 @@ static class WorldRoutes
                 Wire.Name(body.Name), Wire.Name(body.Game), Wire.NewVersion(body.Version, settings.MaxVersionBytes, isFirst: true))), default));
 
         var world = worlds.MapGroup("/{world:guid}");
+        // The world checks this again when it is the request's turn. This only keeps strangers from starting its actor.
+        world.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            await http.RequestServices.GetRequiredService<GroupAccess>().Member(Guid.Parse((string)http.GetRouteValue("group")!), await Caller.BindAsync(http));
+            return await next(context);
+        });
         world.MapPut("/", async (Guid group, Guid world, RenameWorld body, Caller caller, WorldGateway gateway, Views views) =>
             await views.World((WorldDoc)await gateway.Ask(new RenameTheWorld(world, group, caller, Wire.Name(body.Name))), default));
         world.MapDelete("/", async (Guid group, Guid world, Caller caller, WorldGateway gateway) =>
