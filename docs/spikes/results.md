@@ -17,8 +17,10 @@ Tested on 29 December 2026 on Windows 11 with .NET SDK 10.0.405, Avalonia 12.2.2
 
 ## Steam sign-in: in progress
 
-- The redirect to Steam works, and Steam accepts the request.
-- A forged answer was sent to Steam for checking and rejected. Its one-time state could not be used again. A made-up code was rejected.
+- The server sends the browser to Steam, and Steam answers with its own sign-in redirect.
+- A forged answer with a correct form was sent to Steam for checking. Steam did not confirm it, so it was rejected.
+- An answer with another endpoint or return address was rejected without asking Steam.
+- The one-time state could not be used again, and a made-up code was rejected.
 - Still open: a real sign-in, a reused and a changed real answer, and the test behind Traefik.
 
 ## Second Steam account: open
