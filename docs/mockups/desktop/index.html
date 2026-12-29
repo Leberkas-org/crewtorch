@@ -169,21 +169,21 @@ const start={
  signin:()=>`<h1>${t('joinT')}</h1><p style="margin-top:8px">${t('joinP')}</p><div class="field"><label for="url">${t('joinL')}</label><input id="url" value="https://crew.example/invite#k3v9…"></div><div>${btn('steam','waiting','main')}</div>`,
  waiting:()=>`<h1>${t('waitT')}</h1><p style="margin:8px 0 20px">${t('waitP')}</p><div class="row">${btn('again','name')}${btn('cancel','signin')}</div>`,
  name:()=>`<h1>${t('nameT')}</h1><div class="field"><label for="nm">${t('nameL')}</label><input id="nm" value="Anna"></div><div>${btn('go','overview','main')}</div>`};
-const ask=(h,p,...b)=>()=>`<h2 id="qh">${t(h)}</h2>${p.map(x=>`<p>${t(x)}</p>`).join('')}<div class="row">${b.join('')}</div>`;
+const ask=(h,p,...b)=>()=>`<h2 id="qh">${t(h)}</h2>${p.map(x=>`<p>${t(x)}</p>`).join('')}<div class="row">${b.map(f=>f()).join('')}</div>`;
 const questions={
- qBack:ask('qBack',['qBackP'],btn('keep','x'),btn('handBack','s:free','main')),
- qTake:ask('qTake',['qTakeP','qTakeP2'],btn('waitBen','x'),btn('takeOver','s:down','main')),
+ qBack:ask('qBack',['qBackP'],()=>btn('keep','x'),()=>btn('handBack','s:free','main')),
+ qTake:ask('qTake',['qTakeP','qTakeP2'],()=>btn('waitBen','x'),()=>btn('takeOver','s:down','main')),
  qTwo:(busy)=>`<h2 id="qh">${t('qTwo')}</h2><p>${t('qTwoP')}</p><div class="two"><div><h3>${t('mineV')}</h3>${t('today')}<span>${t('p1')}</span><small>28 MB</small>${busy?`<button class="btn" disabled>${t('useMine')}</button><small>${t('busyCleo')}</small>`:btn('useMine','s:free')}</div><div><h3>${t('cleoV')}</h3>${lang?'heute 22:05':'today 22:05'}<span>${t('p2')}</span><small>29 MB</small>${btn('useCleo','s:free')}</div></div><div class="row"><button class="link" data-go="x">${t('later')}</button></div>`,
  qTwoBusy:()=>questions.qTwo(true),
- qWrong:ask('qWrong',['qWrongP'],btn('later','x'),btn('yesShared','x'),btn('noOther','x','main')),
- qHalf:ask('qHalf',['qHalfP'],btn('later','x'),btn('useLast','s:ready','main')),
- qOld:ask('qOld',['qOldP'],btn('anyway','s:ready','stop'),btn('close','x','main')),
- qLib:ask('qLib',['qLibP'],btn('later','x'),btn('forget','x'),btn('upload','s:two','main')),
- qOut:ask('qOut',['qOutP'],btn('later','x'),btn('stopF','x','main')),
- qRes:ask('qRes',['qResP'],btn('cancel','x'),btn('restore','x','main')),
- qDel:ask('qDel',['qDelP'],btn('cancel','x'),btn('del','x','stop')),
- qQuit:ask('qQuit',['qQuitP'],btn('quitNow','x','stop'),btn('stay','x','main')),
- qUpd:ask('qUpd',['qUpdP'],btn('next','x'),btn('restart','x','main'))};
+ qWrong:ask('qWrong',['qWrongP'],()=>btn('later','x'),()=>btn('yesShared','x'),()=>btn('noOther','x','main')),
+ qHalf:ask('qHalf',['qHalfP'],()=>btn('later','x'),()=>btn('useLast','s:ready','main')),
+ qOld:ask('qOld',['qOldP'],()=>btn('anyway','s:ready','stop'),()=>btn('close','x','main')),
+ qLib:ask('qLib',['qLibP'],()=>btn('later','x'),()=>btn('forget','x'),()=>btn('upload','s:two','main')),
+ qOut:ask('qOut',['qOutP'],()=>btn('later','x'),()=>btn('stopF','x','main')),
+ qRes:ask('qRes',['qResP'],()=>btn('cancel','x'),()=>btn('restore','x','main')),
+ qDel:ask('qDel',['qDelP'],()=>btn('cancel','x'),()=>btn('del','x','stop')),
+ qQuit:ask('qQuit',['qQuitP'],()=>btn('quitNow','x','stop'),()=>btn('stay','x','main')),
+ qUpd:ask('qUpd',['qUpdP'],()=>btn('next','x'),()=>btn('restart','x','main'))};
 const $=i=>document.getElementById(i);
 function draw(){
  document.documentElement.lang=lang?'de':'en';
