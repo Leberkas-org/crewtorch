@@ -83,7 +83,7 @@ sealed class LiveActor : ReceiveActor
             presence.Contact(connection.Device);
             await SendSnapshot(connection);
         });
-        Receive<Disconnected>(m => connections.Remove(m.Connection));
+        Receive<Disconnected>(m => { connections.Remove(m.Connection); });
         On<Received>(OnReceived);
         On<WorldChanged>(m => SendWorld(m.World));
         On<WorldRemoved>(async m =>

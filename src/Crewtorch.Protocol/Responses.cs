@@ -7,7 +7,7 @@ public sealed record ServerInfo(string Version, string MinimumAppVersion);
 
 /// <param name="DisplayName">Null when the player still has to choose one.</param>
 public sealed record SignedIn(string Token, string SteamId, string? DisplayName = null);
-public sealed record Me(string SteamId, bool IsServerAdmin, string? DisplayName = null);
+public sealed record Me(string SteamId, bool IsServerAdmin, string? DisplayName = null, bool CanCreateGroups = false);
 public sealed record Device(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset LastUsedAt, bool IsThisDevice);
 
 public sealed record Player(string SteamId, string? DisplayName = null);

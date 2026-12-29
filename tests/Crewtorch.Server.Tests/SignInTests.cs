@@ -43,7 +43,7 @@ public sealed class SignInTests(Mongo mongo) : IClassFixture<Mongo>, IDisposable
         await ben.Put("/v1/me", new SetDisplayName("  Ben "));
         Assert.Equal("Ben", (await ben.Get<Me>("/v1/me")).DisplayName);
         Assert.Equal("Ben", (await server.SignIn(TestServer.Ben)).Http is not null ? (await ben.Get<Me>("/v1/me")).DisplayName : null);
-        Assert.True((await (await server.SignIn(TestServer.Admin)).Get<Me>("/v1/me")).IsServerAdmin);
+        Assert.True(await (await server.SignIn(TestServer.Admin)).Get<Me>("/v1/me") is { IsServerAdmin: true, CanCreateGroups: true });
     }
 
     [Theory]

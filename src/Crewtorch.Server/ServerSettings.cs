@@ -22,6 +22,8 @@ sealed record ServerSettings(
     /// <summary>Room for finishing what is going on when a group reaches its limit.</summary>
     public long GroupHardLimitBytes => GroupLimitBytes + 4 * MaxVersionBytes;
 
+    public bool CanCreateGroups(SteamId player) => AnyoneCanCreateGroups || ServerAdmins.Contains(player);
+
     public static ServerSettings Read(IConfiguration config)
     {
         string? Get(string name) => config["CREWTORCH_" + name] is { } value && value.Trim() is { Length: > 0 } text ? text : null;

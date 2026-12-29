@@ -1,0 +1,8 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:m="using:Crewtorch.Desktop.Models"
+        x:Class="Crewtorch.Desktop.Views.ToastWindow" x:DataType="m:Toast" Title="Crewtorch" WindowDecorations="None" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        CanResize="False" Width="360" SizeToContent="Height" Background="{StaticResource Ink}" Focusable="False">
+  <StackPanel Margin="16,14" Spacing="3">
+    <TextBlock Foreground="{StaticResource Bone}" FontWeight="SemiBold" Text="{Binding Title}" />
+    <TextBlock Foreground="{StaticResource Bone}" Text="{Binding Text}" />
+  </StackPanel>
+</Window>

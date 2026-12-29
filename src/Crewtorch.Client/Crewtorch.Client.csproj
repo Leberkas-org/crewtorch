@@ -6,5 +6,6 @@
     <ProjectReference Include="../Crewtorch.Games/Crewtorch.Games.csproj" />
     <ProjectReference Include="../Crewtorch.Protocol/Crewtorch.Protocol.csproj" />
     <InternalsVisibleTo Include="Crewtorch.Client.Tests" />
+    <InternalsVisibleTo Include="Crewtorch.Desktop.Tests" />
   </ItemGroup>
 </Project>

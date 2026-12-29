@@ -129,7 +129,11 @@ sealed class TestPc : IAsyncDisposable
         StartApp();
     }
 
-    public void Use(TestServer server) => (Cable, sockets) = (new(server.Server.CreateHandler()), new(server, Friend.Token));
+    TestServer used = null!;
+    public void Use(TestServer server) => (used, Cable, sockets) = (server, new(server.Server.CreateHandler()), new(server, Friend.Token));
+
+    /// <summary>A connection that was closed cannot be used again.</summary>
+    public void Renew() => Use(used);
 
     public void StartApp()
     {
@@ -190,6 +194,7 @@ sealed class TestPc : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopApp();
+        if (!Directory.Exists(Root)) return;
         for (var attempt = 0; ; attempt++)
         {
             try { Directory.Delete(Root, true); return; }

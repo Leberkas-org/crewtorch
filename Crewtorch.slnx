@@ -3,6 +3,7 @@
     <Project Path="src/Crewtorch.Cli/Crewtorch.Cli.csproj" />
     <Project Path="src/Crewtorch.Client/Crewtorch.Client.csproj" />
     <Project Path="src/Crewtorch.Core/Crewtorch.Core.csproj" />
+    <Project Path="src/Crewtorch.Desktop/Crewtorch.Desktop.csproj" />
     <Project Path="src/Crewtorch.Games/Crewtorch.Games.csproj" />
     <Project Path="src/Crewtorch.Protocol/Crewtorch.Protocol.csproj" />
     <Project Path="src/Crewtorch.Server/Crewtorch.Server.csproj" />
@@ -10,6 +11,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Crewtorch.Client.Tests/Crewtorch.Client.Tests.csproj" />
     <Project Path="tests/Crewtorch.Core.Tests/Crewtorch.Core.Tests.csproj" />
+    <Project Path="tests/Crewtorch.Desktop.Tests/Crewtorch.Desktop.Tests.csproj" />
     <Project Path="tests/Crewtorch.Games.Tests/Crewtorch.Games.Tests.csproj" />
     <Project Path="tests/Crewtorch.Handovers/Crewtorch.Handovers.csproj" />
     <Project Path="tests/Crewtorch.Protocol.Tests/Crewtorch.Protocol.Tests.csproj" />

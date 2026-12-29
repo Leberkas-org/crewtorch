@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.Views.OverviewView" x:DataType="m:OverviewModel">
+  <StackPanel>
+    <StackPanel IsVisible="{Binding HasWorlds}">
+      <DockPanel><ContentControl DockPanel.Dock="Right" VerticalAlignment="Center" Content="{Binding Share}" /><TextBlock Classes="h1" Text="{c:T worlds}" /></DockPanel>
+      <ItemsControl ItemsSource="{Binding Games}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="m:GameGroup">
+            <StackPanel>
+              <DockPanel Margin="0,26,0,8">
+                <TextBlock DockPanel.Dock="Right" Classes="muted small" VerticalAlignment="Center" Text="{Binding Note}" />
+                <v:GameIcon Letter="{Binding Letter}" File="{Binding Icon}" />
+                <TextBlock Margin="10,0" FontFamily="{StaticResource Head}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" Text="{Binding Name}" />
+              </DockPanel>
+              <ItemsControl ItemsSource="{Binding Worlds}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="m:WorldModel">
+                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1.5,0,0" Padding="0,18">
+                      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
+                        <StackPanel Spacing="3">
+                          <Button Classes="name" Command="{Binding Open.Command}"><TextBlock Text="{Binding Name}" /></Button>
+                          <TextBlock Text="{Binding Title}" />
+                          <TextBlock Classes="muted small" Text="{Binding CrewName}" IsVisible="{Binding CrewName, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                          <v:CrewLine />
+                          <ProgressBar Value="{Binding Progress}" IsVisible="{Binding HasProgress}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" MaxWidth="230" VerticalAlignment="Center" Spacing="6">
+                          <ContentControl Content="{Binding Main}" HorizontalAlignment="Right" />
+                          <TextBlock Classes="muted small" TextAlignment="Right" Text="{Binding Note}" />
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+    <StackPanel IsVisible="{Binding IsEmpty}" Spacing="14">
+      <TextBlock Classes="h1" Text="{c:T emptyTitle}" /><TextBlock Text="{c:T emptyText}" /><ContentControl Content="{Binding ShareFirst}" HorizontalAlignment="Left" />
+    </StackPanel>
+    <StackPanel IsVisible="{Binding NeedsCrew}" Spacing="14">
+      <TextBlock Classes="h1" Text="{c:T noCrewTitle}" /><TextBlock Text="{c:T noCrewText}" /><ContentControl Content="{Binding Join}" />
+    </StackPanel>
+    <TextBlock IsVisible="{Binding IsLoading}" Classes="h1" Text="{c:T worlds}" />
+  </StackPanel>
+</UserControl>

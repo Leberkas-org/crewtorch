@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.Views.JoinView" x:DataType="m:JoinModel">
+  <StackPanel Spacing="14">
+    <StackPanel Classes="field">
+      <Label Content="{c:T inviteLink}" Target="LinkBox" Padding="0" />
+      <DockPanel><ContentControl DockPanel.Dock="Right" Margin="10,0,0,0" Content="{Binding Join}" /><TextBox x:Name="LinkBox" Text="{Binding Link}" /></DockPanel>
+    </StackPanel>
+    <StackPanel Classes="field" IsVisible="{Binding CanCreate}">
+      <Label Content="{c:T crewName}" Target="NameBox" Padding="0" />
+      <DockPanel><ContentControl DockPanel.Dock="Right" Margin="10,0,0,0" Content="{Binding Create}" /><TextBox x:Name="NameBox" Text="{Binding Name}" /></DockPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

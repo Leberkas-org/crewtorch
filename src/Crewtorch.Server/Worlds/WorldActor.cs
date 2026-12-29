@@ -223,7 +223,7 @@ sealed class WorldActor : ReceiveActor
     }
 
     internal static ProblemException GroupFull() =>
-        new(409, Codes.GroupFull, "The group has used up its storage. An admin can make room by deleting old versions. The space is free a day later.");
+        new(409, Codes.GroupFull, "The crew has used up its storage. An admin can make room by deleting old versions. The space is free a day later.");
 }
 
 /// <summary>Starts a <see cref="WorldActor"/> when it is needed and stops it when it is idle.</summary>

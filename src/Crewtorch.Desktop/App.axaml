@@ -1,0 +1,36 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.App" Name="Crewtorch" RequestedThemeVariant="Light">
+  <Application.Resources>
+    <Color x:Key="SystemAccentColor">#0D2028</Color>
+    <Color x:Key="SystemAccentColorDark1">#16323D</Color>
+    <Color x:Key="SystemAccentColorLight1">#16323D</Color>
+    <SolidColorBrush x:Key="Ink" Color="#0D2028" />
+    <SolidColorBrush x:Key="Deep" Color="#16323D" />
+    <SolidColorBrush x:Key="Steel" Color="#4F6972" />
+    <SolidColorBrush x:Key="Line" Color="#C9D8D6" />
+    <SolidColorBrush x:Key="Bone" Color="#E6F0EE" />
+    <SolidColorBrush x:Key="Paper" Color="#F7FAF9" />
+    <SolidColorBrush x:Key="Ember" Color="#FFB627" />
+    <SolidColorBrush x:Key="Stop" Color="#A3261B" />
+    <FontFamily x:Key="Head">Bahnschrift, Segoe UI, Inter</FontFamily>
+    <StreamGeometry x:Key="Flame">M50 12C55 30 77 41 77 63A27 27 0 0 1 23 63C23 50 32 44 35 32C40 37 43 41 45 46C51 37 51 24 50 12Z</StreamGeometry>
+    <StreamGeometry x:Key="Heart">M51 50C54 59 63 63 63 73A13 13 0 0 1 37 73C37 64 47 60 51 50Z</StreamGeometry>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Crewtorch/Views/Styles.axaml" />
+  </Application.Styles>
+  <Application.DataTemplates>
+    <DataTemplate DataType="m:SignInModel"><v:SignInView /></DataTemplate>
+    <DataTemplate DataType="m:OverviewModel"><v:OverviewView /></DataTemplate>
+    <DataTemplate DataType="m:WorldPageModel"><v:WorldView /></DataTemplate>
+    <DataTemplate DataType="m:ShareModel"><v:ShareView /></DataTemplate>
+    <DataTemplate DataType="m:CrewsModel"><v:CrewsView /></DataTemplate>
+    <DataTemplate DataType="m:SettingsModel"><v:SettingsView /></DataTemplate>
+    <DataTemplate DataType="m:JoinModel"><v:JoinView /></DataTemplate>
+    <DataTemplate DataType="m:ActModel">
+      <Button Content="{Binding Label}" Command="{Binding Command}" Classes.main="{Binding IsMain}" Classes.danger="{Binding IsDanger}" />
+    </DataTemplate>
+  </Application.DataTemplates>
+</Application>

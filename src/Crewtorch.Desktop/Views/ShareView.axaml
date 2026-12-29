@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             xmlns:g="using:Crewtorch.Games" xmlns:p="using:Crewtorch.Protocol"
+             x:Class="Crewtorch.Desktop.Views.ShareView" x:DataType="m:ShareModel">
+  <StackPanel Spacing="14">
+    <TextBlock Classes="h1" Text="{c:T shareSave}" /><TextBlock Text="{c:T shareText}" MaxWidth="620" HorizontalAlignment="Left" />
+    <StackPanel Classes="field"><Label Content="{c:T game}" Target="GameBox" Padding="0" />
+      <ComboBox x:Name="GameBox" ItemsSource="{Binding Games}" SelectedItem="{Binding Game}" DisplayMemberBinding="{Binding Name, DataType={x:Type g:Game}}" /></StackPanel>
+    <TextBlock IsVisible="{Binding HasNoSaves}" Text="{c:T noSaves}" />
+    <StackPanel IsVisible="{Binding !HasNoSaves}">
+      <Grid ColumnDefinitions="*,170,110" Margin="12,0"><TextBlock Classes="muted small" Text="{c:T nameInGame}" /><TextBlock Grid.Column="1" Classes="muted small" Text="{c:T saved}" /><TextBlock Grid.Column="2" Classes="muted small" Text="{c:T size}" /></Grid>
+      <ListBox ItemsSource="{Binding Saves}" SelectedItem="{Binding Selected}" Background="Transparent" MaxHeight="230" AutomationProperties.Name="{c:T save}">
+        <ListBox.ItemTemplate><DataTemplate x:DataType="m:SaveRow"><Grid ColumnDefinitions="*,170,110"><TextBlock Text="{Binding Name}" /><TextBlock Grid.Column="1" Text="{Binding When}" /><TextBlock Grid.Column="2" Text="{Binding Size}" /></Grid></DataTemplate></ListBox.ItemTemplate>
+      </ListBox>
+    </StackPanel>
+    <StackPanel Classes="field"><Label Content="{c:T nameForCrew}" Target="NameBox" Padding="0" /><TextBox x:Name="NameBox" Text="{Binding Name}" MaxLength="100" /></StackPanel>
+    <StackPanel Classes="field" IsVisible="{Binding HasManyCrews}"><Label Content="{c:T crew}" Target="CrewBox" Padding="0" />
+      <ComboBox x:Name="CrewBox" ItemsSource="{Binding Crews}" SelectedItem="{Binding Crew}" DisplayMemberBinding="{Binding Name, DataType={x:Type p:Group}}" /></StackPanel>
+    <ProgressBar Value="{Binding Progress}" IsVisible="{Binding IsSharing}" />
+    <StackPanel Orientation="Horizontal" Spacing="12"><ContentControl Content="{Binding Share}" IsEnabled="{Binding CanShare}" /><ContentControl Content="{Binding Cancel}" IsEnabled="{Binding !IsSharing}" /></StackPanel>
+  </StackPanel>
+</UserControl>

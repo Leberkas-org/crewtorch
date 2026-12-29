@@ -109,7 +109,7 @@ static class AuthRoutes
     static async Task<Me> GetMe(Caller caller, Database db, ServerSettings settings)
     {
         var user = await db.Users.Find(u => u.SteamId == caller.Player.Text()).FirstOrDefaultAsync();
-        return new(caller.Player.Text(), settings.ServerAdmins.Contains(caller.Player), user?.DisplayName);
+        return new(caller.Player.Text(), settings.ServerAdmins.Contains(caller.Player), user?.DisplayName, settings.CanCreateGroups(caller.Player));
     }
 
     static async Task<LoginDoc?> Take(Database db, string secret, TimeProvider clock)

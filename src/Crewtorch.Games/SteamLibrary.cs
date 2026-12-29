@@ -23,6 +23,22 @@ public static partial class SteamLibrary
         return null;
     }
 
+    /// <summary>The small icon Steam shows in its list. Its name is a hash, the other pictures have speaking names.</summary>
+    /// <returns>Null when Steam has none.</returns>
+    public static string? IconFile(uint appId, string? steamFolder)
+    {
+        if (steamFolder is null) return null;
+        try
+        {
+            return Directory.EnumerateFiles(Path.Combine(steamFolder, "appcache", "librarycache", appId.ToString(CultureInfo.InvariantCulture)), "*.jpg")
+                .FirstOrDefault(f => IconName().IsMatch(Path.GetFileName(f)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>False when one of the builds is unknown, because then there is nothing to warn about.</summary>
     public static bool IsOlder(string? installed, string? saved) =>
         long.TryParse(installed, NumberStyles.None, CultureInfo.InvariantCulture, out var mine)
@@ -39,6 +55,9 @@ public static partial class SteamLibrary
             return [];
         }
     }
+
+    [GeneratedRegex(@"\A[0-9a-f]{40}\.jpg\z")]
+    private static partial Regex IconName();
 
     [GeneratedRegex("\"(?<key>[^\"]+)\"[ \\t]+\"(?<value>[^\"]*)\"")]
     private static partial Regex Pair();

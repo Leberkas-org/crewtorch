@@ -34,7 +34,7 @@ static class GroupRoutes
         groups.MapGet("/", (Caller caller, Views views, CancellationToken stop) => views.GroupsOf(caller.Player, stop));
         groups.MapPost("/", async (CreateGroup body, Caller caller, Database db, Views views, LiveUpdates live, ServerSettings settings) =>
         {
-            if (!settings.AnyoneCanCreateGroups && !settings.ServerAdmins.Contains(caller.Player)) throw ProblemException.NotAdmin();
+            if (!settings.CanCreateGroups(caller.Player)) throw ProblemException.NotAdmin();
             var group = new GroupDoc
             {
                 Id = Guid.CreateVersion7(),

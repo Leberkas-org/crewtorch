@@ -19,7 +19,8 @@ namespace Crewtorch.Client;
 /// <param name="Token">Encrypted for the Windows user.</param>
 public sealed record Account(string Server, string SteamId, string Token);
 
-public sealed record Settings(bool UploadOnlyAtEnd = false);
+/// <param name="Language">"en" or "de", or null for the language of Windows.</param>
+public sealed record Settings(bool UploadOnlyAtEnd = false, string? Language = null, bool TellWhenHosting = true, bool TellWhenFree = false);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]
 [JsonSerializable(typeof(Account))]
@@ -93,6 +94,13 @@ public sealed class AccountFolder(string root)
     public IEnumerable<Guid> Worlds() => !Directory.Exists(root) ? [] : Directory.EnumerateDirectories(root)
         .Select(f => Guid.TryParse(Path.GetFileName(f), out var world) ? world : (Guid?)null).OfType<Guid>().ToList();
 
+    /// <summary>A world is hosted here or a transfer is not finished. Notes that cannot be read count as well.</summary>
+    public bool IsWorking => Worlds().Any(world =>
+    {
+        try { return Read(world) is { IsWorking: true }; }
+        catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { return true; }
+    });
+
     /// <returns>Null when there are none.</returns>
     /// <exception cref="InvalidDataException">They are damaged. Nothing of that world may be touched.</exception>
     /// <exception cref="IOException">Another program is using them right now.</exception>
@@ -114,6 +122,7 @@ public sealed class CrewClient : IAsyncDisposable
     readonly CancellationTokenSource stopping = new();
     readonly Task line;
     readonly Func<Game, IGameWatch> watchFor;
+    readonly AccountFolder notes;
     ClientState state = ClientState.Start;
 
     public CrewClient(ClientFolder folder, ServerApi api, SteamId player, TimeProvider? clock = null, Func<Game, IGameWatch>? watch = null,
@@ -123,10 +132,12 @@ public sealed class CrewClient : IAsyncDisposable
         var time = clock ?? TimeProvider.System;
         system = ActorSystem.Create("crewtorch", ConfigurationFactory.ParseString("akka { loglevel = WARNING, stdout-loglevel = WARNING, coordinated-shutdown.run-by-clr-shutdown-hook = off }"));
         watchFor = watch ?? (game => new GameWatch(game, time));
+        notes = folder.For(api.Server, player);
+        var worlds = notes;
         LiveLine? live = null;
         var parts = new ServerParts(api, player, new Transfers(system.Materializer()), files ?? new(), time,
             watchFor, games ?? Game.Find, message => live!.Send(message), Publish, lookEvery ?? TimeSpan.FromSeconds(1));
-        server = system.ActorOf(Props.Create(() => new ServerActor(folder.For(api.Server, player), () => folder.Settings.UploadOnlyAtEnd, parts)), "server");
+        server = system.ActorOf(Props.Create(() => new ServerActor(worlds, () => folder.Settings.UploadOnlyAtEnd, parts)), "server");
         live = new(api, message => server.Tell(message), (online, why) => server.Tell(new ServerActor.Line(online, why)), time) { Connector = connector };
         line = live.Run(stopping.Token);
     }
@@ -134,6 +145,9 @@ public sealed class CrewClient : IAsyncDisposable
     public ServerApi Api { get; }
     public SteamId Player { get; }
     public ClientState State => Volatile.Read(ref state);
+
+    /// <summary>What the notes on the disk say. They are written before anything else happens.</summary>
+    public bool IsWorking => notes.IsWorking;
 
     /// <summary>Raised on any thread.</summary>
     public event Action<ClientState>? Changed;
@@ -147,6 +161,21 @@ public sealed class CrewClient : IAsyncDisposable
     /// <returns>Null, or why it is not possible.</returns>
     public async Task<Sentence?> Ask(Guid world, Wish wish) =>
         (await server.Ask<SharedWorldActor.Answer>(new ServerActor.ForWorld(world, new SharedWorldActor.Ask(wish)), TimeSpan.FromSeconds(30))).Problem;
+
+    /// <summary>The saves the player can share. Those the app has placed are shared already.</summary>
+    /// <returns>Null when the save folder does not exist.</returns>
+    public ImmutableList<FoundSave>? FindOwnSaves(Game game)
+    {
+        var placed = notes.Worlds().Select(TryRead).OfType<Notes>().Where(n => n.Game == game.Id)
+            .SelectMany(n => new[] { n.Placed?.FileName, n.SlotName }).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return game.FindSaves(Player)?.RemoveAll(s => placed.Contains(s.FileName));
+
+        Notes? TryRead(Guid world)
+        {
+            try { return notes.Read(world); }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException) { return null; }
+        }
+    }
 
     /// <summary>Uploads a copy of a private save as a new shared world. The original stays where it is.</summary>
     public async Task<World> AddWorld(Guid group, string name, Game game, FoundSave save, Action<double> progress, CancellationToken stop)

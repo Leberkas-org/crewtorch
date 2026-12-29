@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.Views.SignInView" x:DataType="m:SignInModel">
+  <Grid ColumnDefinitions="38*,62*">
+    <Border Background="{StaticResource Ink}"><v:Logo MaxWidth="230" Margin="50" /></Border>
+    <Panel Grid.Column="1" Margin="56,40">
+      <StackPanel VerticalAlignment="Center" Spacing="16" IsVisible="{Binding AsksAddress}">
+        <TextBlock Classes="h1" Text="{c:T joinTitle}" />
+        <TextBlock Text="{c:T joinText}" />
+        <StackPanel Classes="field">
+          <Label Content="{c:T joinLabel}" Target="AddressBox" Padding="0" />
+          <TextBox x:Name="AddressBox" Text="{Binding Address}" />
+          <TextBlock Text="{Binding Wrong}" Foreground="{StaticResource Stop}" IsVisible="{Binding Wrong, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive" />
+        </StackPanel>
+        <ContentControl Content="{Binding SignIn}" />
+      </StackPanel>
+      <StackPanel VerticalAlignment="Center" Spacing="16" IsVisible="{Binding IsWaiting}">
+        <TextBlock Classes="h1" Text="{c:T browserTitle}" />
+        <TextBlock Text="{c:T browserText}" />
+        <StackPanel Orientation="Horizontal" Spacing="12"><ContentControl Content="{Binding Again}" /><ContentControl Content="{Binding Cancel}" /></StackPanel>
+      </StackPanel>
+      <StackPanel VerticalAlignment="Center" Spacing="16" IsVisible="{Binding AsksName}">
+        <TextBlock Classes="h1" Text="{c:T nameTitle}" />
+        <StackPanel Classes="field">
+          <Label Content="{c:T name}" Target="NameBox" Padding="0" />
+          <TextBox x:Name="NameBox" Text="{Binding Name}" MaxLength="32" />
+        </StackPanel>
+        <ContentControl Content="{Binding SaveName}" />
+      </StackPanel>
+    </Panel>
+  </Grid>
+</UserControl>

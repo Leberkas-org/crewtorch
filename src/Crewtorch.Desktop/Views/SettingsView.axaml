@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.Views.SettingsView" x:DataType="m:SettingsModel">
+  <StackPanel Spacing="10">
+    <TextBlock Classes="h1" Text="{c:T settings}" />
+    <StackPanel Classes="field"><Label Content="{c:T language}" Target="LanguageBox" Padding="0" /><ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" SelectedIndex="{Binding Language}" /></StackPanel>
+    <TextBlock Classes="h2" Margin="0,14,0,0" Text="{c:T uploads}" />
+    <RadioButton GroupName="uploads" IsChecked="{Binding UploadEach}"><TextBlock Text="{c:T uploadEach}" /></RadioButton>
+    <RadioButton GroupName="uploads" IsChecked="{Binding UploadEnd}"><TextBlock Text="{c:T uploadEnd}" /></RadioButton>
+    <TextBlock Classes="h2" Margin="0,14,0,0" Text="{c:T notifications}" />
+    <TextBlock Classes="muted" Text="{c:T notifyAlways}" />
+    <CheckBox IsChecked="{Binding TellWhenHosting}" Content="{c:T notifyHost}" />
+    <CheckBox IsChecked="{Binding TellWhenFree}" Content="{c:T notifyFree}" />
+    <CheckBox Margin="0,14,0,0" IsChecked="{Binding StartsWithWindows}" Content="{c:T autostart}" />
+    <TextBlock Classes="h2" Margin="0,14,0,0" Text="{c:T devices}" />
+    <ItemsControl ItemsSource="{Binding Devices}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="m:DeviceRow">
+          <Border Classes="line"><Grid ColumnDefinitions="*,190,Auto"><TextBlock Text="{Binding Name}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Note}" VerticalAlignment="Center" /><ContentControl Grid.Column="2" Classes="links" Content="{Binding Remove}" /></Grid></Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <TextBlock Classes="h2" Margin="0,14,0,0" Text="{c:T about}" />
+    <TextBlock Text="{Binding Version}" />
+    <TextBlock Text="{c:T licence}" />
+    <WrapPanel Classes="links"><ContentControl Content="{Binding CheckUpdates}" Margin="0,0,12,0" /><ContentControl Content="{Binding Source}" /></WrapPanel>
+  </StackPanel>
+</UserControl>

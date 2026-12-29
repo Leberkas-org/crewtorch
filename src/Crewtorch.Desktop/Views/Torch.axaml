@@ -1,0 +1,10 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.Views.Torch">
+  <Viewbox>
+    <Canvas Width="64" Height="86">
+      <Path Data="{StaticResource Flame}" Fill="#FF5A1F" Canvas.Left="-18" Canvas.Top="-8" />
+      <Path Data="{StaticResource Heart}" Fill="{StaticResource Ember}" Canvas.Left="-18" Canvas.Top="-8" />
+    </Canvas>
+  </Viewbox>
+</UserControl>

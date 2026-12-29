@@ -76,6 +76,10 @@ public sealed record Notes(Guid WorldId, Guid GroupId, string Game)
     /// <summary>The player chose the other version, and the placed save is only waiting to be moved out.</summary>
     public bool IsGivenUp { get; init; }
 
+    /// <summary>Hosting, or something is on its way. An open decision alone is not work.</summary>
+    [JsonIgnore]
+    public bool IsWorking => SessionId is not null || Pending is not null || !Queue.IsEmpty || Step != FileStep.None;
+
     /// <summary>Something would be forgotten if this world were ignored.</summary>
     [JsonIgnore]
     public bool IsActive => SessionId is not null || Placed is not null || Pending is not null || Choice is not null || !Queue.IsEmpty

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Crewtorch</AssemblyName>
+    <RootNamespace>Crewtorch.Desktop</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <ApplicationIcon>Assets/crewtorch.ico</ApplicationIcon>
+    <!-- Set by the release build. Without an address the app does not look for updates and shows no source link. -->
+    <SourceAddress />
+    <UpdateFeed>$(SourceAddress)</UpdateFeed>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="SourceAddress" Value="$(SourceAddress)" />
+    <AssemblyMetadata Include="UpdateFeed" Value="$(UpdateFeed)" />
+    <AvaloniaResource Include="Assets/**" />
+    <EmbeddedResource Include="Texts/*.json" LogicalName="%(Filename)%(Extension)" WithCulture="false" />
+    <InternalsVisibleTo Include="Crewtorch.Desktop.Tests" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Velopack" />
+    <ProjectReference Include="../Crewtorch.Client/Crewtorch.Client.csproj" />
+  </ItemGroup>
+</Project>
