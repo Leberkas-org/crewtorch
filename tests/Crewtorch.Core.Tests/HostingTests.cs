@@ -198,4 +198,13 @@ public class HostingTests
         world.Do(new CommitRun(RequestId.New(), Anna, session, version));
         world.Refused(new CommitSideCopy(RequestId.New(), Ben, version), RefusalCode.VersionExists);
     }
+
+    [Fact]
+    public void Request_id_used_for_another_save_is_refused()
+    {
+        var session = world.Host(Anna);
+        var id = RequestId.New();
+        world.Do(new CommitRun(id, Anna, session, Version(world.State.Head)));
+        world.Refused(new CommitRun(id, Anna, session, Version(world.State.Head)), RefusalCode.RequestIdReused);
+    }
 }

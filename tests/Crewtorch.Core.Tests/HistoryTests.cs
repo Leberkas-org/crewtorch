@@ -114,7 +114,7 @@ public class HistoryTests
         var old = world.State.Head;
         var head = PlayRun();
         var restored = VersionId.New();
-        world.Do(new Restore(RequestId.New(), Ben, old, restored));
+        world.Do(new Restore(RequestId.New(), Ben, old, world.State.Head, restored));
         Assert.Equal(restored, world.State.Head);
         Assert.Equal(world.State.Find(old)!.Files, world.State.Find(restored)!.Files);
         Assert.Equal((head, Ben, VersionKind.Restored),
@@ -126,11 +126,11 @@ public class HistoryTests
     public void Restore_is_refused_when_hosted_unknown_or_already_head()
     {
         var old = world.State.Head;
-        world.Refused(new Restore(RequestId.New(), Ben, old, VersionId.New()), RefusalCode.IsHead);
-        world.Refused(new Restore(RequestId.New(), Ben, VersionId.New(), VersionId.New()), RefusalCode.VersionNotFound);
+        world.Refused(new Restore(RequestId.New(), Ben, old, world.State.Head, VersionId.New()), RefusalCode.IsHead);
+        world.Refused(new Restore(RequestId.New(), Ben, VersionId.New(), world.State.Head, VersionId.New()), RefusalCode.VersionNotFound);
         PlayRun();
         world.Host(Anna);
-        Assert.Equal(Anna, world.Refused(new Restore(RequestId.New(), Ben, old, VersionId.New()), RefusalCode.AlreadyHosted).Host);
+        Assert.Equal(Anna, world.Refused(new Restore(RequestId.New(), Ben, old, world.State.Head, VersionId.New()), RefusalCode.AlreadyHosted).Host);
     }
 
     [Fact]
@@ -148,4 +148,14 @@ public class HistoryTests
     [Fact]
     public void Unknown_version_cannot_be_pinned() =>
         world.Refused(new SetPinned(RequestId.New(), Ben, VersionId.New(), true), RefusalCode.VersionNotFound);
+
+    [Fact]
+    public void Restore_is_refused_when_the_head_changed_meanwhile()
+    {
+        var old = world.State.Head;
+        var seen = PlayRun();
+        var head = PlayRun();
+        var refusal = world.Refused(new Restore(RequestId.New(), Ben, old, seen, VersionId.New()), RefusalCode.HeadMoved);
+        Assert.Equal(head, refusal.Head);
+    }
 }

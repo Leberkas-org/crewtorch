@@ -15,7 +15,7 @@ public sealed record UseInvite(string Code);
 public sealed record FindMissingChunks(ImmutableList<string> Hashes);
 
 public sealed record FileEntry(string Path, long Size, string Sha256, ImmutableList<string> Chunks);
-public sealed record VersionUpload(Guid Id, Guid RunId, string GameBuild, ImmutableList<FileEntry> Files, Guid? BasedOn = null);
+public sealed record VersionUpload(Guid Id, Guid RunId, string GameBuild, ImmutableList<FileEntry> Files, Guid? BasedOn = null, long? Progress = null);
 
 public sealed record AddWorld(Guid RequestId, Guid WorldId, string Name, string Game, VersionUpload Version);
 public sealed record RenameWorld(string Name);
@@ -27,6 +27,6 @@ public sealed record HandBackRequest(Guid RequestId, Guid SessionId, Guid LastVe
 public sealed record CommitRunRequest(Guid RequestId, Guid SessionId, VersionUpload Version);
 public sealed record CommitSideCopyRequest(Guid RequestId, VersionUpload Version);
 public sealed record PushSideCopyRequest(Guid RequestId, Guid ExpectedHeadId);
-public sealed record RestoreRequest(Guid RequestId, Guid NewVersionId);
+public sealed record RestoreRequest(Guid RequestId, Guid ExpectedHeadId, Guid NewVersionId);
 public sealed record SetPinnedRequest(Guid RequestId, bool Pinned);
 public sealed record DeleteVersionRequest(Guid RequestId);

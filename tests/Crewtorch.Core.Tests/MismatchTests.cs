@@ -106,4 +106,18 @@ public class MismatchTests
         Assert.NotNull(world.State.Find(first));
         Assert.NotNull(world.State.Find(second));
     }
+
+    [Fact]
+    public void Former_head_is_kept_when_its_author_plays_on()
+    {
+        var run = RunId.New();
+        world.Host(Anna);
+        var former = world.Play(Anna, run);
+        world.Do(new EndSession(RequestId.New(), Ben, world.State.Session!.Id, true));
+        var copy = world.SideCopy(Ben, former);
+        world.Now += TimeSpan.FromMinutes(1);
+        world.Do(new PushSideCopy(RequestId.New(), Ben, copy, former));
+        world.Do(new CommitSideCopy(RequestId.New(), Anna, Version(former, run)));
+        Assert.NotNull(world.State.Find(former));
+    }
 }

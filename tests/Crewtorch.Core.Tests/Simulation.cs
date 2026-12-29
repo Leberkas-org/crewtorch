@@ -29,6 +29,12 @@ sealed class Simulation(int seed)
     readonly Pc[] pcs = [new(Sample.Anna), new(Sample.Ben), new(Sample.Cleo)];
     readonly Dictionary<VersionId, Save> contents = [];
     readonly List<Save> finished = [];
+    readonly List<SessionId> pastSessions = [];
+    readonly List<VersionId> pastHeads = [], line = [];
+    readonly Dictionary<VersionId, (RunId Run, SteamId Author)> origins = [];
+    readonly Dictionary<VersionId, DateTimeOffset> sideSince = [];
+    readonly HashSet<VersionId> pinned = [];
+    const int KeptRuns = 4;
     readonly HashSet<Save> removedOnPurpose = [];
     readonly StringBuilder trace = new();
     WorldState state = null!;
@@ -42,6 +48,9 @@ sealed class Simulation(int seed)
         var first = Finish(null);
         var version = Upload(first, default, new RunId(NewGuid()));
         state = WorldRules.Create(new WorldId(NewGuid()), version, Sample.Anna, now);
+        origins[version.Id] = (version.RunId, Sample.Anna);
+        line.Add(version.Id);
+        pastHeads.Add(version.Id);
         for (var i = 0; i < steps; i++)
         {
             now += TimeSpan.FromMinutes(random.Next(1, 60));
@@ -55,7 +64,7 @@ sealed class Simulation(int seed)
 
     void Step(Pc pc)
     {
-        switch (random.Next(20))
+        switch (random.Next(22))
         {
             case 0: pc.Online = false; break;
             case 1 or 2: pc.Online = true; break;
@@ -80,7 +89,7 @@ sealed class Simulation(int seed)
                 else Send(pc, new PushSideCopy(NewRequest(), pc.Player, choice, pc.SeenHead));
                 break;
             case 16:
-                Direct(new Restore(NewRequest(), pc.Player, AnyVersion(), new VersionId(NewGuid())));
+                Direct(new Restore(NewRequest(), pc.Player, AnyVersion(), SeenHead(), new VersionId(NewGuid())));
                 break;
             case 17:
                 Direct(random.Next(3) > 0
@@ -92,8 +101,10 @@ sealed class Simulation(int seed)
                 break;
             case 19:
                 if (random.Next(10) == 0) now += TimeSpan.FromDays(random.Next(20));
-                foreach (var id in RetentionRules.Expired(state, new RetentionSettings(Runs: 4), now))
-                    Change(new VersionRemoved(id, VersionRemoval.Expired));
+                Expire();
+                break;
+            case 20 or 21 when pc.Local is not null && pastSessions.Count > 0:
+                Outdated(pc);
                 break;
         }
     }
@@ -151,14 +162,94 @@ sealed class Simulation(int seed)
 
     void Direct(WorldCommand command) => Decide(command);
 
+    /// <summary>A PC with a bug or old information, which does not check anything before it asks.</summary>
+    void Outdated(Pc pc)
+    {
+        var session = random.Next(2) == 0 && state.Session is { } current ? current.Id : pastSessions[random.Next(pastSessions.Count)];
+        Decide(random.Next(3) > 0
+            ? new CommitRun(NewRequest(), pc.Player, session, Upload(pc.Local!, SeenHead(), new RunId(NewGuid())))
+            : new HandBack(NewRequest(), pc.Player, session, SeenHead()));
+    }
+
+    void Expire()
+    {
+        var expired = RetentionRules.Expired(state, new RetentionSettings(KeptRuns), now);
+        var kept = line.TakeLast(KeptRuns).Concat(pinned).Append(state.Head)
+            .Concat(sideSince.Where(s => now - s.Value <= TimeSpan.FromDays(30)).Select(s => s.Key));
+        Require(!expired.Intersect(kept).Any(), "Retention removed a version that had to stay.");
+        foreach (var id in expired) Change(new VersionRemoved(id, VersionRemoval.Expired));
+        Require(state.Versions.All(v => kept.Contains(v.Id)), "Retention kept a version that had to go.");
+    }
+
+    VersionId SeenHead() => random.Next(2) == 0 ? state.Head : pastHeads[random.Next(pastHeads.Count)];
+
+    static void Require(bool condition, string otherwise)
+    {
+        if (!condition) throw new InvalidOperationException(otherwise);
+    }
+
+    /// <summary>What must be true of every accepted request, written without looking at the rules.</summary>
+    void CheckAccepted(WorldCommand command, WorldState before)
+    {
+        var holder = before.Session?.Host;
+        if (state.Head != before.Head)
+            Require(command switch
+            {
+                CommitRun c => holder == c.By && before.Session!.Id == c.Session && c.Version.BasedOn == before.Head,
+                PushSideCopy c => holder is null && c.ExpectedHead == before.Head && sideSince.ContainsKey(c.Version),
+                Restore c => holder is null && c.ExpectedHead == before.Head,
+                _ => false,
+            }, $"{command.GetType().Name} moved the head.");
+        if (before.Session is not null && state.Session?.Id != before.Session.Id)
+            Require(command switch
+            {
+                HandBack c => holder == c.By && c.Session == before.Session.Id && c.LastVersion == before.Head,
+                TakeOver c => c.Expected == before.Session.Id && (c.IsAdmin || c.Activity is HostActivity.Offline or HostActivity.Idle),
+                EndSession c => c.IsAdmin && c.Session == before.Session.Id,
+                _ => false,
+            }, $"{command.GetType().Name} ended a session.");
+        foreach (var gone in before.Versions.Where(v => state.Find(v.Id) is null))
+            Require(!(pinned.Contains(gone.Id) && command is not DeleteVersion) && command switch
+            {
+                DeleteVersion c => c.IsAdmin && c.Version == gone.Id,
+                CommitRun c => origins[gone.Id] == (c.Version.RunId, c.By) && gone.Id == before.Head,
+                CommitSideCopy c => origins[gone.Id] == (c.Version.RunId, c.By) && gone.Id == c.Version.BasedOn && !line.Contains(gone.Id),
+                _ => false,
+            }, $"{command.GetType().Name} removed a version.");
+    }
+
+    void Remember(WorldCommand command, WorldState before)
+    {
+        if (state.Session is { } session && session.Id != before.Session?.Id) pastSessions.Add(session.Id);
+        switch (command)
+        {
+            case CommitRun c: origins[c.Version.Id] = (c.Version.RunId, c.By); break;
+            case CommitSideCopy c: origins[c.Version.Id] = (c.Version.RunId, c.By); sideSince[c.Version.Id] = now; break;
+            case PushSideCopy c: sideSince.Remove(c.Version); sideSince[before.Head] = now; line.Remove(before.Head); break;
+            case Restore c: origins[c.NewId] = (origins[c.Version].Run, c.By); break;
+            case SetPinned c: if (c.Pinned) pinned.Add(c.Version); else pinned.Remove(c.Version); break;
+        }
+        if (state.Head != before.Head) { line.Add(state.Head); pastHeads.Add(state.Head); }
+    }
+
     Decision Decide(WorldCommand command)
     {
+        var before = state;
         var decision = WorldRules.Decide(state, command, now);
         Seen.Add(command.GetType().Name + (decision is Refusal refusal ? refusal.Code.ToString() : ""));
         if (decision is Accepted accepted)
         {
             if (command is Restore restore && accepted.Changes.Count > 0) contents[restore.NewId] = contents[restore.Version];
             foreach (var change in accepted.Changes) Change(change);
+            if (accepted.Changes.Count > 0)
+            {
+                CheckAccepted(command, before);
+                Remember(command, before);
+            }
+            else Seen.Add("Repeated");
+
+            Require(WorldRules.Decide(state, command, now) is Accepted again && again.Changes.IsEmpty && again.Outcome == accepted.Outcome,
+                "A repeated request was applied twice.");
         }
         return decision;
     }
@@ -169,6 +260,7 @@ sealed class Simulation(int seed)
         // Only deleting and retention may remove progress from the history. Replacing within a run may not.
         var before = change is VersionRemoved { Reason: not VersionRemoval.ReplacedInRun } ? InHistory() : null;
         state = WorldRules.Apply(state, change);
+        if (change is VersionRemoved gone) { line.Remove(gone.Version); sideSince.Remove(gone.Version); pinned.Remove(gone.Version); }
         if (before is not null) removedOnPurpose.UnionWith(before.Except(InHistory()));
     }
 
@@ -258,7 +350,7 @@ public class SimulationTests
         // The run proves nothing about situations that never came up.
         string[] expected =
         [
-            "AnswerLost", "Pull", "TakeOver", "TakeOverHostBusy", "TakeOverHostUnknown", "TakeHostingAlreadyHosted", "CommitRun",
+            "AnswerLost", "Repeated", "CommitRunHeadMoved", "HandBackLastVersionMissing", "RestoreHeadMoved", "RestoreAlreadyHosted", "Pull", "TakeOver", "TakeOverHostBusy", "TakeOverHostUnknown", "TakeHostingAlreadyHosted", "CommitRun",
             "CommitRunNotHosting", "CommitSideCopy", "HandBack", "PushSideCopy", "PushSideCopyAlreadyHosted", "PushSideCopyHeadMoved",
             "Restore", "SetPinned", "DeleteVersion", "EndSession",
         ];

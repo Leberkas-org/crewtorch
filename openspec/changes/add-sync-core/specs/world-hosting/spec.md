@@ -77,7 +77,7 @@ The system SHALL end a session on the holder's request only when the version nam
 - **THEN** the request is refused and the session stays open
 
 ### Requirement: Repeated requests are safe
-The system SHALL give the same answer when a request with the same ID is repeated, without applying it twice.
+The system SHALL give the same answer when an accepted request with the same ID is repeated, without applying it twice. A refused request changes nothing and is checked again when it is repeated.
 
 #### Scenario: Answer was lost
 - **WHEN** the holder repeats a commit because the first answer never arrived

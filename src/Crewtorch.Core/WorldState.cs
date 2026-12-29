@@ -18,6 +18,7 @@ public sealed record SaveFile(string Path, long Size, string Sha256, ImmutableLi
 
 /// <param name="KindSince">When the version got its current kind. Retention counts from here, so a head that
 /// becomes a side copy after months does not expire at once.</param>
+/// <param name="Progress">The game's own clock, if it has one. Only comparable within one world.</param>
 public sealed record SaveVersion(
     VersionId Id,
     VersionId? ParentId,
@@ -28,14 +29,20 @@ public sealed record SaveVersion(
     ImmutableList<SaveFile> Files,
     VersionKind Kind,
     DateTimeOffset KindSince,
-    bool Pinned = false);
+    bool Pinned = false,
+    long? Progress = null)
+{
+    /// <summary>False for a former head that somebody pushed aside.</summary>
+    public bool UploadedAsSideCopy => Kind == VersionKind.SideCopy && KindSince == CreatedAt;
+}
 
 public sealed record HostingSession(SessionId Id, SteamId Host, DateTimeOffset StartedAt);
 
 /// <summary>What an accepted request is answered with.</summary>
 public sealed record Outcome(VersionId Head, SessionId? Session);
 
-public sealed record HandledRequest(RequestId Id, SteamId By, Outcome Outcome);
+/// <param name="What">The command and what it was about, to notice an ID that is used for something else.</param>
+public sealed record HandledRequest(RequestId Id, SteamId By, string What, Outcome Outcome);
 
 public sealed record WorldState(
     WorldId Id,

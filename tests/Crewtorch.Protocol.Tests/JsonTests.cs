@@ -13,6 +13,17 @@ public class JsonTests
 
     [Theory]
     [MemberData(nameof(Records))]
+    public void Empty_optional_fields_can_be_read_and_left_out(Type type)
+    {
+        var info = ProtocolJson.Default.GetTypeInfo(type.IsAssignableTo(typeof(LiveMessage)) ? typeof(LiveMessage) : type)!;
+        var json = JsonSerializer.SerializeToNode(Fill(type, optional: false), info)!.AsObject();
+        Assert.IsType(type, JsonSerializer.Deserialize(json.ToJsonString(), info));
+        foreach (var name in json.Where(p => p.Value is null).Select(p => p.Key).ToList()) json.Remove(name);
+        Assert.IsType(type, JsonSerializer.Deserialize(json.ToJsonString(), info));
+    }
+
+    [Theory]
+    [MemberData(nameof(Records))]
     public void Every_record_survives_a_round_trip_and_ignores_unknown_fields(Type type)
     {
         var info = ProtocolJson.Default.GetTypeInfo(type.IsAssignableTo(typeof(LiveMessage)) ? typeof(LiveMessage) : type)!;
@@ -45,7 +56,9 @@ public class JsonTests
         Assert.Contains("\"Playing\"", JsonSerializer.Serialize<LiveMessage>(
             new HostStatus(Guid.NewGuid(), Guid.NewGuid(), HostActivity.Playing), ProtocolJson.Default.LiveMessage));
 
-    static object Fill(Type type)
+    static readonly NullabilityInfoContext Nullability = new();
+
+    static object Fill(Type type, bool optional = true)
     {
         type = Nullable.GetUnderlyingType(type) ?? type;
         if (type == typeof(string)) return "text ü";
@@ -59,9 +72,9 @@ public class JsonTests
         {
             var item = type.GetGenericArguments()[0];
             var empty = type.GetField("Empty", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
-            return type.GetMethod("Add", [item])!.Invoke(empty, [Fill(item)])!;
+            return type.GetMethod("Add", [item])!.Invoke(empty, [Fill(item, optional)])!;
         }
         var constructor = type.GetConstructors().MaxBy(c => c.GetParameters().Length)!;
-        return constructor.Invoke([.. constructor.GetParameters().Select(p => Fill(p.ParameterType))]);
+        return constructor.Invoke([.. constructor.GetParameters().Select(p => !optional && Nullability.Create(p).WriteState == NullabilityState.Nullable ? null : Fill(p.ParameterType, optional))]);
     }
 }

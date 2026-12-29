@@ -4,13 +4,16 @@ using System.Text.Json.Serialization;
 
 namespace Crewtorch.Protocol;
 
+/// <remarks>
+/// Optional fields need a default value, so the other side may leave them out. A new enum value is not readable for
+/// older apps and needs a higher minimum app version.
+/// </remarks>
 [JsonSourceGenerationOptions(
     JsonSerializerDefaults.Web,
     UseStringEnumConverter = true,
     AllowOutOfOrderMetadataProperties = true,
     RespectNullableAnnotations = true,
-    RespectRequiredConstructorParameters = true,
-    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+    RespectRequiredConstructorParameters = true)]
 [JsonSerializable(typeof(ExchangeCode))]
 [JsonSerializable(typeof(SetDisplayName))]
 [JsonSerializable(typeof(CreateGroup))]

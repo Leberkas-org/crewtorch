@@ -12,7 +12,7 @@ public static class WorldRules
     public static Decision Decide(WorldState state, WorldCommand command, DateTimeOffset now)
     {
         if (state.Handled.Find(r => r.Id == command.RequestId) is { } handled)
-            return handled.By == command.By ? new Accepted(handled.Outcome, []) : new Refusal(RefusalCode.RequestIdReused);
+            return handled.By == command.By && handled.What == command.What ? new Accepted(handled.Outcome, []) : new Refusal(RefusalCode.RequestIdReused);
 
         return command switch
         {
@@ -97,7 +97,7 @@ public static class WorldRules
 
         // Somebody who keeps playing after losing the session sends one side copy per autosave.
         var earlier = state.Versions.Find(v =>
-            v.Kind == VersionKind.SideCopy && v.Id == c.Version.BasedOn && IsEarlierSave(v, c.Version, c.By));
+            v.UploadedAsSideCopy && v.Id == c.Version.BasedOn && IsEarlierSave(v, c.Version, c.By));
         var added = ToVersion(c.Version, earlier is null ? c.Version.BasedOn : earlier.ParentId, c.By, VersionKind.SideCopy, now);
         return earlier is null
             ? Accept(state, c, new VersionAdded(added))
@@ -121,6 +121,7 @@ public static class WorldRules
         if (state.Session is { } session) return Hosted(session);
         if (state.Find(c.Version) is not { } old) return new Refusal(RefusalCode.VersionNotFound);
         if (old.Id == state.Head) return new Refusal(RefusalCode.IsHead);
+        if (c.ExpectedHead != state.Head) return new Refusal(RefusalCode.HeadMoved, Head: state.Head);
         if (state.Find(c.NewId) is not null) return new Refusal(RefusalCode.VersionExists);
         var copy = old with
         {
@@ -154,7 +155,7 @@ public static class WorldRules
     {
         var after = changes.Aggregate(state, Apply);
         var outcome = new Outcome(after.Head, after.Session?.Id);
-        return new(outcome, [.. changes, new RequestHandled(new(command.RequestId, command.By, outcome))]);
+        return new(outcome, [.. changes, new RequestHandled(new(command.RequestId, command.By, command.What, outcome))]);
     }
 
     static bool Holds(WorldState state, SteamId who, SessionId session) =>
@@ -168,7 +169,7 @@ public static class WorldRules
     static Refusal NotHosting(WorldState state) => new(RefusalCode.NotHosting, state.Session?.Host, Head: state.Head);
 
     static SaveVersion ToVersion(NewVersion v, VersionId? parent, SteamId by, VersionKind kind, DateTimeOffset now) =>
-        new(v.Id, parent, v.RunId, by, now, v.GameBuild, v.Files, kind, now);
+        new(v.Id, parent, v.RunId, by, now, v.GameBuild, v.Files, kind, now, Progress: v.Progress);
 
     static WorldState Edit(WorldState state, VersionId id, Func<SaveVersion, SaveVersion> edit) =>
         state with { Versions = [.. state.Versions.Select(v => v.Id == id ? edit(v) : v)] };

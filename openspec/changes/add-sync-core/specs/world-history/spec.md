@@ -53,6 +53,10 @@ The system SHALL let any member make a copy of an old version the new head when 
 - **WHEN** a member tries to restore while somebody is hosting
 - **THEN** the restore is refused and names the host
 
+#### Scenario: Head changed while choosing
+- **WHEN** the head changes between showing the history and restoring
+- **THEN** the restore is refused and the history is shown again with the new head
+
 ### Requirement: Pinning
 The system SHALL let any member pin and unpin a version.
 
