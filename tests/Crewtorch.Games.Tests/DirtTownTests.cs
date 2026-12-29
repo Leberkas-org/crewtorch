@@ -24,7 +24,7 @@ public sealed class DirtTownTests : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(20), (uint)path.Length);
         path.CopyTo(head, 24);
         BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(24 + path.Length), tick);
-        return [.. head, .. Encoding.UTF8.GetBytes(body)];
+        return [.. head, .. Encoding.UTF8.GetBytes(body), 0, 0, 0, 0, 2, 0, 0, 0, 5, .. "dozer"u8, 5, .. "truck"u8];
     }
 
     SaveInfo? Read(byte[] save) => game.Rules.Read(new MemoryStream(save));
@@ -63,7 +63,9 @@ public sealed class DirtTownTests : IDisposable
     public void Cut_off_and_foreign_files_are_not_saves()
     {
         var save = Save(body: "");
-        for (var length = 0; length <= save.Length; length++) Assert.Null(Read(save[..length]));
+        for (var length = 0; length < save.Length; length++) Assert.Null(Read(save[..length]));
+        Assert.NotNull(Read(save));
+        Assert.NotNull(Read([.. save[..8], 42, .. save[9..^3]])); // A later version may end in another way.
         Assert.Null(Read([.. "DIGSAVEX"u8, .. Save()[8..]]));
         Assert.Null(Read(Save("sites/../../evil/..toml")));
         Assert.Null(Read(Save("sites/a b/a:b.toml")));

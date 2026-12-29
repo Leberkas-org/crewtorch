@@ -34,7 +34,7 @@ public sealed class TestFolder : IDisposable
         BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(20), (uint)path.Length);
         path.CopyTo(head, 24);
         BinaryPrimitives.WriteUInt32LittleEndian(head.AsSpan(24 + path.Length), tick);
-        return [.. head, .. Encoding.UTF8.GetBytes(body)];
+        return [.. head, .. Encoding.UTF8.GetBytes(body), 0, 0, 0, 0, 2, 0, 0, 0, 5, .. "dozer"u8, 5, .. "truck"u8];
     }
 
     public static string Write(string path, byte[] content)

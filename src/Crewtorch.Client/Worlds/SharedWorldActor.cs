@@ -282,7 +282,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
 
     void Look()
     {
-        if (lookRuns || follower is not { } eyes || notes.Placed is not { } placed || notes.Doubt is not null || notes.Step != FileStep.None) return;
+        if (lookRuns || follower is not { } eyes || notes.Placed is not { } placed || notes.Step != FileStep.None) return;
         lookRuns = true;
         var (self, accepted, name, now) = (Self, notes.Accepted, Guid.NewGuid() + ".save", process);
         var copy = Outbox(name);
@@ -302,8 +302,11 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
         isSettled = m.Sighting is Sighting.Known;
         switch (m.Sighting)
         {
+            case Sighting.Known:
+                Save(notes with { Doubt = null });
+                break;
             case Sighting.Finished { Copy: "" } same:
-                Save(notes with { Placed = placed with { Stamp = same.Stamp }, Accepted = null });
+                Save(notes with { Placed = placed with { Stamp = same.Stamp }, Accepted = null, Doubt = null });
                 break;
             case Sighting.Finished save:
                 var run = notes.Run ?? new(Guid.NewGuid(), m.Process ?? "");
@@ -315,10 +318,13 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
                     Placed = placed with { Hash = save.Hash, Stamp = save.Stamp, Info = save.Info },
                     Run = run,
                     Accepted = null,
+                    Doubt = null,
                     Queue = (replaced is null ? notes.Queue : notes.Queue.Remove(replaced)).Add(outgoing),
                 });
                 if (replaced is not null) SaveFiles.Forget(Outbox(replaced.File));
                 break;
+            // Decided just now, while this look was still going on.
+            case Sighting.Doubtful old when old.Stamp is not null && old.Stamp == notes.Accepted: break;
             case Sighting.Doubtful doubt:
                 Save(notes with { Doubt = new(doubt.Reason, doubt.Stamp) });
                 break;

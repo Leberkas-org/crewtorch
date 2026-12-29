@@ -357,6 +357,37 @@ public sealed class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
     }
 
     [Fact]
+    public async Task Half_a_save_never_replaces_a_good_one()
+    {
+        await anna.Host(world);
+        anna.Play.Start();
+        anna.Save(200, "good");
+        await IsHead(200, "good");
+        // The game crashes in the middle of its next save.
+        var half = TestFolder.Save(300, new string('x', 1000))[..700];
+        anna.Play.Save(anna.InGame(), half);
+        anna.Play.Close();
+        Assert.Contains("not complete", (await anna.Until(world, Question.IsItTheSharedWorld)).Message);
+        await IsHead(200, "good");
+        await anna.Ask(world, new Wish.ItIsAnotherWorld());
+        await anna.Until(world, Phase.Ready);
+        Assert.Equal(TestFolder.Save(200, "good"), File.ReadAllBytes(anna.InGame("valley.2.save")));
+        Assert.Equal(half, File.ReadAllBytes(anna.InGame()));
+    }
+
+    [Fact]
+    public async Task Question_disappears_when_the_save_is_completed()
+    {
+        await anna.Host(world);
+        anna.Play.Start();
+        anna.Play.Save(anna.InGame(), TestFolder.Save(300, "slow disk")[..60]);
+        await anna.Until(world, Question.IsItTheSharedWorld);
+        anna.Save(300, "slow disk");
+        await IsHead(300, "slow disk");
+        await anna.Until(world, s => s.Question == Question.None, "no question");
+    }
+
+    [Fact]
     public async Task Older_progress_needs_a_confirmation()
     {
         await anna.Host(world);

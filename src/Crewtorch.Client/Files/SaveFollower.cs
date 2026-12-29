@@ -27,6 +27,7 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
     Stamp? last;
     DateTimeOffset since = clock.GetUtcNow();
     bool seen;
+    Sighting.Doubtful? doubt;
 
     /// <param name="accepted">A doubtful file the player has confirmed.</param>
     public Sighting Look(Stamp knownStamp, string knownHash, SaveInfo knownInfo, Stamp? accepted, Func<string> newCopy)
@@ -44,11 +45,13 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
         if (stamp == knownStamp) return new Sighting.Known();
         if (!seen || stamp != last)
         {
-            (last, since, seen) = (stamp, now, true);
+            (last, since, seen, doubt) = (stamp, now, true, null);
             return new Sighting.Busy();
         }
         if (now - since < (stamp is null ? MissingFor : Settled)) return new Sighting.Busy();
         if (stamp is null) return new Sighting.Doubtful("The save is no longer in the game folder.", null);
+
+        if (doubt is not null && stamp != accepted) return doubt;
 
         var copy = newCopy();
         try
@@ -57,10 +60,10 @@ public sealed class SaveFollower(string path, IGameRules rules, TimeProvider clo
             SaveInfo? info;
             using (var file = File.OpenRead(copy)) info = rules.Read(file);
             if (hash == knownHash) { SaveFiles.Forget(copy); return new Sighting.Finished("", hash, stamp, knownInfo); }
-            if (info is null) { SaveFiles.Forget(copy); return new Sighting.Doubtful("The file is not a valid save.", stamp); }
+            if (info is null) { SaveFiles.Forget(copy); return doubt = new("The save is not complete. The game may have crashed while saving.", stamp); }
             if (rules.IsSameWorld(knownInfo, info) || stamp == accepted) return new Sighting.Finished(copy, hash, stamp, info);
             SaveFiles.Forget(copy);
-            return new Sighting.Doubtful(info.Kind != knownInfo.Kind || info.Mark != knownInfo.Mark
+            return doubt = new(info.Kind != knownInfo.Kind || info.Mark != knownInfo.Mark
                 ? "A different world is in its place."
                 : "Its progress is older than what the group already has.", stamp);
         }

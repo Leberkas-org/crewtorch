@@ -236,7 +236,7 @@ public sealed class FollowerTests : IDisposable
     {
         File.WriteAllText(path, "this is not a save, but it is long enough to be one");
         Look();
-        Assert.Contains("valid", Assert.IsType<Sighting.Doubtful>(Look(3)).Reason);
+        Assert.Contains("not complete", Assert.IsType<Sighting.Doubtful>(Look(3)).Reason);
         File.Delete(path);
         Look();
         Assert.IsType<Sighting.Busy>(Look(5)); // The game may just be replacing it.

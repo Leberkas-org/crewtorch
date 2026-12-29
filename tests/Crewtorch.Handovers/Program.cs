@@ -1,0 +1,338 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Crewtorch.Client;
+using Crewtorch.Client.Files;
+using Crewtorch.Client.Server;
+using Crewtorch.Core;
+using Crewtorch.Protocol;
+
+// Two players hand a world back and forth through the real server, with the real command-line client and a fake game.
+// Clients and games are killed at random moments and the server is restarted. No finished save may get lost.
+//
+// Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed]
+
+if (args is ["play", ..]) return FakeGame.Play(args[1], int.Parse(args[2], CultureInfo.InvariantCulture), int.Parse(args[3], CultureInfo.InvariantCulture), args[4]);
+if (args is not [var cli, var project, var port, var count, ..]) { Console.WriteLine("Usage: Crewtorch.Handovers <crewtorch-cli.exe> <compose project> <port> <handovers> [seed]"); return 2; }
+
+var seed = args.Length > 4 ? int.Parse(args[4], CultureInfo.InvariantCulture) : Environment.TickCount;
+var random = new Random(seed);
+var server = new Uri($"http://127.0.0.1:{port}");
+var root = Directory.CreateTempSubdirectory("crewtorch-handovers-").FullName;
+Console.WriteLine($"seed {seed}, {root}");
+
+var anna = new Pc($"a{seed}", "76561198000000001", root, cli, project, server);
+var ben = new Pc($"b{seed}", "76561198000000002", root, cli, project, server);
+var group = await anna.Api.CreateGroup("Handovers " + seed);
+await anna.Api.AddMember(group.Id, ben.Player.Value.ToString(CultureInfo.InvariantCulture));
+var start = Path.Combine(root, "start.save");
+File.WriteAllBytes(start, FakeGame.Content(1, random));
+var worldId = Guid.Parse((await anna.Run("add", group.Id.ToString(), start, "World")).Trim().Split(' ', '\n')[^1]);
+
+var (kills, crashes, restarts, takeovers, saves) = (0, 0, 0, 0, 0);
+var watch = Stopwatch.StartNew();
+AppDomain.CurrentDomain.UnhandledException += (_, _) => Client.KillAll();
+for (var turn = 1; turn <= int.Parse(count, CultureInfo.InvariantCulture); turn++)
+{
+    var (me, other) = random.Next(2) == 0 ? (anna, ben) : (ben, anna);
+    var head = await Head();
+    var client = me.Start("host", worldId.ToString());
+    if (random.Next(4) == 0) client = await KillAndContinue(me, client);
+    await client.Says(": Ready.");
+    var placed = me.Placed();
+    Require(SaveFiles.Hash(placed) == head.Files[0].Sha256, "The placed save is not the current version.");
+
+    var crash = random.Next(8) == 0;
+    var game = me.StartGame(placed, random.Next(1, 4), crash);
+    if (random.Next(3) == 0) client = await KillAndContinue(me, client);
+    if (random.Next(10) == 0) { restarts++; Compose.Run(project, "restart", "-t", "2", "server"); }
+    await game.WaitForExitAsync();
+    var finished = me.Finished();
+    saves += finished.Count;
+    var last = finished.LastOrDefault();
+
+    if (crash)
+    {
+        crashes++;
+        await client.Says("not complete");
+        var half = SaveFiles.Hash(placed);
+        client.Type("no");
+        await client.Says(": Ready.");
+        if (last is not null) await IsStored(last, "after a crash of the game");
+        client.Type("back");
+        await client.Ends();
+        Require(SaveFiles.Hash(placed) == half, "A file that is not shared was changed.");
+        File.Delete(placed);
+    }
+    else if (me == ben && random.Next(4) == 0)
+    {
+        // Ben's PC dies at a random moment, Anna is an admin and takes over, both have progress, and Ben returns.
+        takeovers++;
+        client.Kill();
+        var hers = anna.Start("take-over", worldId.ToString());
+        await hers.Says(": Ready.");
+        await anna.StartGame(anna.Placed(), 1, false).WaitForExitAsync();
+        var annas = anna.Finished()[^1];
+        saves++;
+        hers.Type("back");
+        await hers.Ends();
+        await IsStored(annas, "after the takeover");
+
+        var back = ben.Start("watch");
+        await back.Ends();
+        await IsStored(last!, "after Ben returned");
+        if ((await Head()).Files[0].Sha256 != last && back.Text.Contains("NeedsDecision"))
+        {
+            var push = random.Next(2) == 0;
+            await ben.Start(push ? "push" : "pull", worldId.ToString()).Ends();
+            Require((await Head()).Files[0].Sha256 == (push ? last : annas), "The choice was not carried out.");
+            await IsStored(annas, "after the choice");
+            await IsStored(last!, "after the choice");
+        }
+    }
+    else
+    {
+        if (random.Next(4) == 0) client = await KillAndContinue(me, client);
+        client.Type("back");
+        if (random.Next(4) == 0)
+        {
+            await Task.Delay(random.Next(1500));
+            client.Kill();
+            kills++;
+            // The wish to hand back may not have been written down yet.
+            var again = me.Start("watch");
+            await Task.Delay(1500);
+            again.Kill();
+            if ((await World()).Hosting is not null) await me.Start("hand-back", worldId.ToString()).Ends(0, 1);
+        }
+        else await client.Ends();
+        await IsStored(last!, "after handing back");
+        Require((await Head()).Files[0].Sha256 == last, "The current version is not the last save.");
+    }
+
+    foreach (var pc in new[] { anna, ben })
+        Require(!Directory.EnumerateFiles(pc.Saves).Any(), $"Something was left in the game folder of {pc.Name}: {string.Join(", ", Directory.EnumerateFiles(pc.Saves))}");
+    Require((await World()).Hosting is null, "Somebody is still hosting.");
+    Console.WriteLine($"{turn} handovers, now by {me.Name}{(crash ? " (game crashed)" : "")}, {saves} saves, {kills} clients killed, {crashes} games crashed, {restarts} server restarts, {takeovers} takeovers, {watch.Elapsed:m\\:ss}");
+}
+Directory.Delete(root, true);
+Console.WriteLine("OK");
+return 0;
+
+async Task<World> World() => await Try(async () => (await anna.Api.Worlds(group.Id)).Single(w => w.Id == worldId));
+async Task<Crewtorch.Protocol.Version> Head() => (await World()).Head;
+
+async Task IsStored(string hash, string when)
+{
+    var history = await Try(() => anna.Api.Versions(group.Id, worldId));
+    Require(history.Exists(v => v.Files[0].Sha256 == hash), $"A finished save is lost {when}.");
+}
+
+static async Task<T> Try<T>(Func<Task<T>> work)
+{
+    for (var i = 0; ; i++)
+    {
+        try { return await work(); }
+        catch (ServerUnreachableException) when (i < 60) { await Task.Delay(250); }
+    }
+}
+
+async Task<Client> KillAndContinue(Pc pc, Client client)
+{
+    await Task.Delay(random.Next(1500));
+    client.Kill();
+    kills++;
+    return pc.Start("host", worldId.ToString());
+}
+
+void Require(bool condition, string problem)
+{
+    if (condition) return;
+    throw new InvalidOperationException($"{problem} Look in {root}.");
+}
+
+sealed class Pc
+{
+    static readonly string Me = Environment.ProcessPath!;
+    readonly string appData, cli, game;
+    readonly Dictionary<string, string> environment;
+    string report = "";
+    int games;
+
+    public Pc(string name, string steamId, string root, string cli, string project, Uri server)
+    {
+        (Name, this.cli, Player) = (name, cli, new(ulong.Parse(steamId, CultureInfo.InvariantCulture)));
+        appData = Directory.CreateDirectory(Path.Combine(root, name)).FullName;
+        Saves = Directory.CreateDirectory(Path.Combine(appData, "Dirt Town", (Player.Value - SteamId.FirstIndividual).ToString(CultureInfo.InvariantCulture), "saves")).FullName;
+
+        // A copy with its own name, because the client recognises a game by the name of its process.
+        game = Path.Combine(Path.GetDirectoryName(Me)!, $"crewtorch-fake-{name}.exe");
+        File.Copy(Me, game, overwrite: true);
+        var definitions = Path.Combine(appData, "games.json");
+        File.WriteAllText(definitions, $$"""
+            [{"id":"dirt-town","name":"Fake Town","steamAppId":0,"processName":"crewtorch-fake-{{name}}",
+              "saveFolder":"%APPDATA%/Dirt Town/{steamAccountId}/saves","rules":"dirt-town"}]
+            """);
+
+        // Steam cannot be scripted, so the signed-in device is stored in the database directly.
+        var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
+        Compose.Run(project, "exec", "-T", "db", "mongosh", "--quiet", "--eval",
+            $"db.getSiblingDB('crewtorch').devices.insertOne({{_id: UUID('{Guid.NewGuid()}'), SteamId: '{steamId}', TokenHash: '{hash}', Name: 'test', CreatedAt: new Date(), LastUsedAt: new Date()}})");
+        var data = Path.Combine(appData, "crewtorch");
+        using (var folder = new ClientFolder(data)) folder.Remember(server, new(token, steamId));
+        Api = new(server, token);
+        environment = new() { ["APPDATA"] = appData, ["CREWTORCH_DATA"] = data, ["CREWTORCH_GAMES"] = definitions };
+    }
+
+    public string Name { get; }
+    public SteamId Player { get; }
+    public string Saves { get; }
+    public ServerApi Api { get; }
+
+    public Client Start(params string[] command) => new(Name, cli, command, environment);
+
+    public async Task<string> Run(params string[] command)
+    {
+        var client = Start(command);
+        await client.Ends();
+        return client.Text;
+    }
+
+    public string Placed() => Directory.EnumerateFiles(Saves, "*.save").OrderByDescending(File.GetLastWriteTimeUtc).First();
+
+    public Process StartGame(string save, int saves, bool crash)
+    {
+        report = Path.Combine(appData, $"finished-{++games}.txt");
+        File.WriteAllText(report, "");
+        return Process.Start(new ProcessStartInfo(game, ["play", save, saves.ToString(CultureInfo.InvariantCulture), crash ? "1" : "0", report]) { CreateNoWindow = true })!;
+    }
+
+    public List<string> Finished() => [.. File.ReadAllLines(report)];
+}
+
+/// <summary>The running command-line client.</summary>
+sealed class Client
+{
+    static readonly List<Process> Running = [];
+    readonly Process process;
+    readonly ConcurrentQueue<string> lines = [];
+    readonly string name;
+    int seen;
+
+    public Client(string pc, string cli, string[] command, Dictionary<string, string> environment)
+    {
+        name = $"{pc}: {string.Join(' ', command)}";
+        var start = new ProcessStartInfo(cli, command) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        foreach (var (key, value) in environment) start.Environment[key] = value;
+        process = Process.Start(start)!;
+        lock (Running) Running.Add(process);
+        process.OutputDataReceived += (_, e) => { if (e.Data is not null) lines.Enqueue($"{DateTime.Now:mm:ss.f} {e.Data}"); };
+        process.ErrorDataReceived += (_, e) => { if (e.Data is not null) lines.Enqueue(e.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+    }
+
+    public string Text => string.Join('\n', lines);
+
+    /// <summary>Waits for a line that was not there at the last call.</summary>
+    public async Task Says(string text)
+    {
+        for (var wait = Stopwatch.StartNew(); wait.Elapsed < TimeSpan.FromSeconds(60); await Task.Delay(50))
+        {
+            var all = lines.ToArray();
+            for (; seen < all.Length; seen++)
+                if (all[seen].Contains(text, StringComparison.Ordinal)) { seen++; return; }
+            if (process.HasExited) break;
+        }
+        throw new TimeoutException($"{name} never said \"{text}\":\n{Text}");
+    }
+
+    public void Type(string text)
+    {
+        process.StandardInput.WriteLine(text);
+        process.StandardInput.Flush();
+    }
+
+    public async Task Ends(params int[] accepted)
+    {
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+        try { await process.WaitForExitAsync(patience.Token); }
+        catch (OperationCanceledException) { throw new TimeoutException($"{name} does not end:\n{Text}"); }
+        if (process.ExitCode is not (0 or 3) && !accepted.Contains(process.ExitCode)) throw new InvalidOperationException($"{name} ended with {process.ExitCode}:\n{Text}");
+    }
+
+    public static void KillAll()
+    {
+        lock (Running)
+            foreach (var process in Running.Where(p => !p.HasExited)) process.Kill();
+    }
+
+    public void Kill()
+    {
+        process.Kill();
+        process.WaitForExit();
+    }
+}
+
+static class FakeGame
+{
+    /// <summary>Between 1 and 10 MB, and mostly the same as before, like real saves.</summary>
+    static readonly byte[] Ground = Make(new Random(5), 9 << 20);
+
+    static byte[] Make(Random random, int size)
+    {
+        var data = new byte[size];
+        random.NextBytes(data);
+        return data;
+    }
+
+    public static byte[] Content(uint tick, Random random)
+    {
+        const string site = "sites/valley/valley.toml";
+        return [.. "DIGSAVEG"u8, .. BitConverter.GetBytes(41), 1, 2, 3, 4, 5, 6, 7, 8, .. BitConverter.GetBytes(site.Length), .. Encoding.UTF8.GetBytes(site),
+            .. BitConverter.GetBytes(tick), .. Ground.AsSpan(0, random.Next(1 << 20, Ground.Length)), .. Make(random, 100_000), 1, 0, 0, 0, 5, .. "truck"u8];
+    }
+
+    public static int Play(string save, int saves, int crash, string report)
+    {
+        var random = new Random();
+        var tick = BitConverter.ToUInt32(File.ReadAllBytes(save).AsSpan(24 + 24, 4));
+        for (var i = 0; i < saves + crash; i++)
+        {
+            // A good save that is overwritten with half a save at once is gone before anybody can copy it. The real game waits minutes.
+            Thread.Sleep(i == saves ? 5000 : random.Next(300, 2500));
+            var content = Content(++tick, random);
+            var set = save + ".aside";
+            File.Move(save, set, overwrite: true);
+            using (var file = new FileStream(save, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            {
+                foreach (var part in content.Chunk(1 << 20))
+                {
+                    if (i == saves && file.Length > content.Length / 2) { file.Flush(); file.Close(); File.Delete(set); return 1; }
+                    file.Write(part);
+                    file.Flush();
+                    Thread.Sleep(random.Next(20));
+                }
+            }
+            File.Delete(set);
+            File.AppendAllText(report, Convert.ToHexStringLower(SHA256.HashData(content)) + "\n");
+        }
+        Thread.Sleep(random.Next(500));
+        return 0;
+    }
+}
+
+static class Compose
+{
+    public static void Run(string project, params string[] command)
+    {
+        using var docker = Process.Start(new ProcessStartInfo("docker", ["compose", "-p", project, .. command]) { RedirectStandardError = true, RedirectStandardOutput = true })!;
+        _ = docker.StandardError.ReadToEndAsync();
+        var output = docker.StandardOutput.ReadToEnd();
+        docker.WaitForExit();
+        if (docker.ExitCode != 0) throw new InvalidOperationException("docker: " + output);
+    }
+}

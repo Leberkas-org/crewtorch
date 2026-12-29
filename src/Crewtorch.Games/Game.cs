@@ -73,7 +73,7 @@ public sealed class Game
         this.expand = expand ?? Environment.ExpandEnvironmentVariables;
     }
 
-    public static ImmutableList<Game> All { get; } = Load();
+    public static ImmutableList<Game> All { get; } = Load(typeof(Game).Assembly.GetManifestResourceStream("games.json")!);
 
     public static Game? Find(string id) => All.Find(g => g.Id == id);
 
@@ -117,9 +117,10 @@ public sealed class Game
         }
     }
 
-    static ImmutableList<Game> Load()
+    /// <summary>Reads definitions in the format of <c>games.json</c>.</summary>
+    public static ImmutableList<Game> Load(Stream json)
     {
-        using var json = typeof(Game).Assembly.GetManifestResourceStream("games.json")!;
+        using var _ = json;
         return [.. JsonSerializer.Deserialize(json, GamesJson.Default.ImmutableListGameEntry)!.Select(e => new Game(e, e.Rules switch
         {
             "dirt-town" => new DirtTownRules(),
