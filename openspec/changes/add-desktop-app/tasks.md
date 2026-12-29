@@ -2,7 +2,7 @@
 
 ## 1. Mockup
 
-- [ ] 1.1 Build a clickable HTML mockup with sign-in, overview, world, history, members, settings and all questions, in English and German; verify it opens in a browser
+- [x] 1.1 Build a clickable HTML mockup with sign-in, overview, world, history, members, settings and all questions, in English and German; verify it opens in a browser
 - [ ] 1.2 Owner reviews the mockup; verify the approved version is stored in `docs/mockups/desktop/`
 
 ## 2. App shell

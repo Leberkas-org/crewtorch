@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Crewtorch desktop mockup</title>
+<style>
+:root{--ink:#0D2028;--deep:#16323D;--steel:#5B7680;--line:#C9D8D6;--bone:#E6F0EE;--paper:#F7FAF9;--flame:#FF5A1F;--ember:#FFB627;--stop:#A3261B;
+ --head:Bahnschrift,"DIN Alternate","Arial Narrow",sans-serif;--text:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:#B9CAC8;color:var(--ink);font:15px/1.45 var(--text);display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ember);outline-offset:2px}
+h1,h2,h3{font-family:var(--head);font-weight:600;line-height:1.15;margin:0}
+p{margin:0}
+/* The panel beside the window is not part of the app. */
+.guide{padding:20px 18px;background:#A6BAB8;font-size:13.5px;overflow:auto;max-height:100vh;position:sticky;top:0}
+.guide h2{font-size:15px;margin:18px 0 6px}.guide h2:first-child{margin-top:0}
+.guide button{display:block;width:100%;text-align:left;border:0;background:none;padding:4px 8px;border-radius:4px}
+.guide button:hover{background:#ffffff55}.guide button[aria-pressed=true]{background:var(--ink);color:var(--bone)}
+.stage{padding:28px;display:grid;place-items:start center}
+.window{width:min(1000px,100%);height:690px;background:var(--paper);border-radius:8px;overflow:hidden;box-shadow:0 24px 60px #0d202855;display:grid;grid-template-rows:36px 1fr;position:relative}
+.title{background:var(--ink);color:var(--bone);display:flex;align-items:center;gap:9px;padding-left:11px;font-size:13px}
+.title svg{width:18px;height:18px}.title span{flex:1}
+.title button{width:46px;height:36px;border:0;background:none;color:inherit}.title button:hover{background:var(--deep)}
+.app{display:grid;grid-template-columns:218px minmax(0,1fr);min-height:0}
+.rail{background:var(--ink);color:var(--bone);padding:12px 10px;display:flex;flex-direction:column;gap:2px;min-height:0}
+.rail button{border:0;background:none;text-align:left;padding:9px 12px;border-radius:6px}
+.rail button:hover{background:var(--deep)}.rail button[aria-current=page]{background:var(--bone);color:var(--ink)}
+.rail .sub{padding-left:26px;font-size:14px}.rail .space{flex:1}
+.net{font-size:12.5px;padding:8px 12px;color:#A9C1C3;display:flex;gap:8px;align-items:center}
+.net i{width:8px;height:8px;border-radius:50%;background:#7FD1AE}.net.off i{background:none;border:2px solid var(--ember)}
+main{padding:28px 32px;overflow:auto;min-width:0}
+main>h1,.top h1{font-size:30px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:6px}
+.muted{color:var(--steel)}
+.btn{border:1.5px solid var(--ink);background:none;border-radius:6px;padding:8px 16px;font-weight:600;white-space:nowrap}
+.btn:hover{background:var(--bone)}.btn.main{background:var(--ink);color:#fff}.btn.main:hover{background:var(--deep)}
+.btn.stop{border-color:var(--stop);color:var(--stop)}.btn:disabled{border-color:var(--line);color:var(--steel);cursor:default;background:none}
+.link{border:0;background:none;padding:4px 0;text-decoration:underline;text-underline-offset:3px}
+/* A world: its crew stands in a line and one of them holds the torch. */
+.world{border-top:1.5px solid var(--line);padding:20px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 24px;align-items:center}
+.world:last-of-type{border-bottom:1.5px solid var(--line)}
+.world h2{font-size:21px}.world h2 button{border:0;background:none;padding:0;font:inherit}.world h2 button:hover{text-decoration:underline;text-underline-offset:4px}
+.world .do{grid-row:1/4;grid-column:2;text-align:right;max-width:230px}.do p{font-size:13px;margin-top:6px}
+.crew{display:flex;gap:6px;padding-top:21px}
+.mate{position:relative;width:34px;height:34px;border-radius:50%;background:var(--bone);border:1.5px solid var(--line);display:grid;place-items:center;font:600 14px var(--head)}
+.mate.holds{background:var(--ink);border-color:var(--ink);color:#fff}
+.mate svg{position:absolute;width:22px;height:22px;bottom:31px;left:5px}
+.mate.gone svg{filter:grayscale(1);opacity:.55}
+.big .mate{width:52px;height:52px;font-size:20px}.big .mate svg{width:34px;height:34px;bottom:48px;left:8px}.big{gap:10px;padding-top:36px}
+.status{margin:14px 0 18px;max-width:56ch}.status strong{display:block;font:600 21px/1.25 var(--head)}
+.bar{height:8px;background:var(--bone);border-radius:4px;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;background:var(--ink)}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.notice{border-left:5px solid var(--ember);background:#FFF5DD;padding:12px 16px;margin:14px 0;max-width:64ch}
+table{width:100%;border-collapse:collapse;margin-top:8px}th{font-weight:400;text-align:left;color:var(--steel);font-size:13px}
+td,th{padding:9px 12px 9px 0;border-bottom:1.5px solid var(--line);vertical-align:middle}td:last-child{text-align:right;white-space:nowrap}
+td .link{margin-left:14px}
+section{margin-top:28px}section>h2{font-size:19px;margin-bottom:4px}
+.field{display:grid;gap:5px;margin:18px 0 12px;max-width:460px}.field input,.field select{padding:9px 11px;border:1.5px solid var(--steel);border-radius:6px;background:#fff}
+.check{display:flex;gap:10px;padding:7px 0}.check input{width:18px;height:18px;accent-color:var(--ink);margin:2px 0 0}
+.start{grid-column:1/-1;display:grid;grid-template-columns:38% 1fr}
+.start aside{background:var(--ink);display:grid;place-items:center}.start aside svg{width:62%}
+.start main{display:flex;flex-direction:column;justify-content:center;padding:40px 56px}
+dialog{border:0;border-radius:8px;padding:26px 28px;width:min(590px,92vw);color:var(--ink);background:#fff;box-shadow:0 20px 60px #0d202877}
+dialog::backdrop{background:#0d202888}
+dialog h2{font-size:23px;margin-bottom:10px}dialog p{margin:8px 0;max-width:62ch}
+dialog .row{justify-content:flex-end;margin-top:22px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}
+.two>div{border:1.5px solid var(--line);border-radius:6px;padding:14px;display:grid;gap:3px;align-content:start}.two h3{font-size:17px}
+.two .btn{margin-top:12px;white-space:normal}.two small{font-size:13px;color:var(--steel)}
+.toast{background:var(--ink);color:var(--bone);border-radius:8px;padding:14px 16px;max-width:360px;margin-bottom:12px}.toast b{display:block}
+.menu{background:#fff;border-radius:8px;box-shadow:0 8px 24px #0d202844;width:260px;padding:6px}.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 12px;border-radius:5px}.menu button:hover{background:var(--bone)}
+@media(max-width:900px){body{grid-template-columns:1fr}.guide{position:static;max-height:none}.stage{padding:12px}.window{height:auto;min-height:690px}}
+</style>
+<aside class="guide" id="guide"></aside>
+<div class="stage"><div class="window" id="window"></div></div>
+<dialog id="dialog"></dialog>
+<script>
+const flame='<path d="M50 12C55 30 77 41 77 63A27 27 0 0 1 23 63C23 50 32 44 35 32C40 37 43 41 45 46C51 37 51 24 50 12Z" fill="#FF5A1F"/><path d="M51 50C54 59 63 63 63 73A13 13 0 0 1 37 73C37 64 47 60 51 50Z" fill="#FFB627"/>';
+const torch=`<svg viewBox="18 8 64 86" aria-hidden="true">${flame}</svg>`;
+const logo=`<svg viewBox="0 0 100 100" aria-hidden="true"><mask id="m"><rect width="100" height="100" fill="#fff"/><rect x="39" y="60" width="22" height="40" fill="#000"/></mask><path mask="url(#m)" d="M78.2 22.6A38 38 0 1 0 78.2 73.4" fill="none" stroke="#E6F0EE" stroke-width="12" stroke-linecap="round"/><path d="M37 58H63L58 68H42Z" fill="#E6F0EE"/><path d="M44 71H56L54 98H46Z" fill="#E6F0EE"/><g transform="translate(50 37) scale(.44) translate(-50 -51)">${flame}</g></svg>`;
+
+// Every text: English, German.
+const T={
+ worlds:['Worlds','Welten'],members:['Members','Mitglieder'],settings:['Settings','Einstellungen'],connected:['Connected','Verbunden'],offline:['Offline, trying again','Offline, neuer Versuch läuft'],
+ addWorld:['Share a world','Welt teilen'],lastPlayed:['Last played by {0}, {1}','Zuletzt gespielt von {0}, {1}'],today:['today 21:40','heute 21:40'],yesterday:['yesterday 23:15','gestern 23:15'],
+ back:['Back to all worlds','Zurück zu allen Welten'],history:['History','Verlauf'],rename:['Rename','Umbenennen'],
+ host:['Host','Hosten'],handBack:['Hand back','Zurückgeben'],takeOver:['Take over','Übernehmen'],decide:['Decide now','Jetzt entscheiden'],cancel:['Cancel','Abbrechen'],close:['Close','Schließen'],startGame:['Start Dirt Town','Dirt Town starten'],
+ sFree:['Nobody is hosting','Niemand hostet'],dFree:['Host it, and your friends can join you in the game as usual.','Hoste sie, dann können deine Freunde wie gewohnt im Spiel beitreten.'],
+ sPlaying:['Ben is playing, 3 players','Ben spielt, 3 Spieler'],dPlaying:['Last save 4 minutes ago. Join Ben in the game.','Letzter Spielstand vor 4 Minuten. Tritt Ben im Spiel bei.'],whyPlaying:['Ben is hosting','Ben hostet gerade'],
+ sGone:['Ben is hosting but offline','Ben hostet, ist aber offline'],dGone:['Last heard from 25 minutes ago. Wait for Ben, or take over.','Letztes Lebenszeichen vor 25 Minuten. Warte auf Ben oder übernimm.'],
+ sDown:['Downloading','Wird heruntergeladen'],dDown:['18 of 30 MB. The world is placed in the game when it is complete.','18 von 30 MB. Die Welt kommt ins Spiel, sobald sie vollständig ist.'],
+ sReady:['Ready to play','Bereit zum Spielen'],dReady:['In Dirt Town, load the second Valley entry, saved today 21:40.','Lade in Dirt Town den zweiten Valley-Eintrag, gespeichert heute 21:40.'],
+ sMine:['You are playing, 3 players','Du spielst, 3 Spieler'],dMine:['Last save uploaded 2 minutes ago.','Letzter Spielstand vor 2 Minuten hochgeladen.'],whyMine:['Close the game first','Schließe zuerst das Spiel'],
+ sUp:['Uploading your last save','Dein letzter Spielstand wird hochgeladen'],dUp:['Keep your PC on. 6 of 8 MB.','Lass deinen PC an. 6 von 8 MB.'],
+ sWait:['Waiting to be handed back','Wartet auf die Rückgabe'],dWait:['Everything is uploaded. Nobody else can host until you hand it back.','Alles ist hochgeladen. Niemand sonst kann hosten, bis du sie zurückgibst.'],
+ sOff:['Your save is safe on this PC','Dein Spielstand ist auf diesem PC sicher'],dOff:['The server cannot be reached. Your save is uploaded as soon as it can.','Der Server ist nicht erreichbar. Dein Spielstand wird hochgeladen, sobald es geht.'],
+ sTwo:['There are two versions','Es gibt zwei Versionen'],dTwo:['Cleo took over while you were offline, and both of you have played on.','Cleo hat übernommen, während du offline warst, und ihr habt beide weitergespielt.'],
+ sFail:['The upload does not work','Das Hochladen klappt nicht'],dFail:['The group has used up its storage. Your save is kept on this PC. An admin can delete old versions.','Der Speicher der Gruppe ist voll. Dein Spielstand bleibt auf diesem PC. Ein Admin kann alte Versionen löschen.'],
+ // sign-in
+ joinT:['Join your crew','Komm zu deiner Crew'],joinP:['Paste the invite link you got, or the address of your server.','Füge deinen Einladungslink ein oder die Adresse eures Servers.'],joinL:['Invite link or server address','Einladungslink oder Serveradresse'],steam:['Sign in with Steam','Mit Steam anmelden'],
+ waitT:['Continue in your browser','Weiter im Browser'],waitP:['Sign in on the Steam page. Crewtorch never sees your password.','Melde dich auf der Steam-Seite an. Crewtorch sieht dein Passwort nie.'],again:['Open the page again','Seite noch einmal öffnen'],
+ nameT:['What should your friends call you?','Wie sollen dich deine Freunde nennen?'],nameL:['Name','Name'],go:['Continue','Weiter'],
+ emptyT:['No worlds yet','Noch keine Welten'],emptyP:['Share one of your saves. Your own copy stays as it is.','Teile einen deiner Spielstände. Dein eigener bleibt, wie er ist.'],
+ // add
+ addP:['Choose a save on this PC. The crew gets a copy, your own save is not changed.','Wähle einen Spielstand auf diesem PC. Die Crew bekommt eine Kopie, dein eigener bleibt unverändert.'],save:['Save','Spielstand'],site:['Site','Ort'],saved:['Saved','Gespeichert'],size:['Size','Größe'],nameW:['Name of the shared world','Name der geteilten Welt'],share:['Share','Teilen'],
+ // history
+ histP:['The last 10 runs are kept. Side copies are kept for 30 days, pinned versions for as long as you like.','Die letzten 10 Runden bleiben erhalten. Nebenkopien bleiben 30 Tage, angeheftete Versionen so lange du willst.'],
+ when:['Saved','Gespeichert'],who:['By','Von'],played:['Played','Spielzeit'],current:['Current version','Aktuelle Version'],pinned:['Pinned','Angeheftet'],side:['Side copy','Nebenkopie'],restore:['Restore','Wiederherstellen'],pin:['Pin','Anheften'],unpin:['Unpin','Lösen'],del:['Delete','Löschen'],
+ // members
+ admin:['Admin','Admin'],member:['Member','Mitglied'],makeAdmin:['Make admin','Zum Admin machen'],remove:['Remove','Entfernen'],invite:['Create invite link','Einladungslink erstellen'],inviteP:['The link works once and for 7 days.','Der Link gilt einmal und 7 Tage lang.'],bySteam:['Add by SteamID64','Per SteamID64 hinzufügen'],add:['Add','Hinzufügen'],storage:['1.2 of 20 GB used','1,2 von 20 GB belegt'],you:['you','du'],leave:['Leave group','Gruppe verlassen'],
+ // settings
+ lang:['Language','Sprache'],uploads:['Uploads','Hochladen'],upEach:['After every save','Nach jedem Speichern'],upEnd:['Only when the game closes. Uses less data, but a crash of your PC costs more.','Erst wenn das Spiel schließt. Spart Daten, aber ein Absturz deines PCs kostet mehr.'],
+ notes:['Notifications','Benachrichtigungen'],nAlways:['Failed uploads, takeovers and decisions are always shown.','Fehler beim Hochladen, Übernahmen und Entscheidungen werden immer gezeigt.'],nHost:['A friend starts to host','Ein Freund beginnt zu hosten'],nFree:['A world is free again','Eine Welt ist wieder frei'],autostart:['Start Crewtorch with Windows','Crewtorch mit Windows starten'],
+ devices:['Your devices','Deine Geräte'],thisPc:['This PC','Dieser PC'],signOut:['Sign out','Abmelden'],version:['Version 1.0.0, up to date','Version 1.0.0, aktuell'],
+ // tray
+ trayT:['Tray and notifications','Infobereich und Benachrichtigungen'],open:['Open Crewtorch','Crewtorch öffnen'],hosting:['You are hosting Our valley','Du hostest Our valley'],quit:['Quit','Beenden'],
+ t1:['Cleo has taken over Our valley','Cleo hat Our valley übernommen'],t1p:['Your progress is safe on the server.','Dein Fortschritt ist auf dem Server sicher.'],t2:['Upload failed','Hochladen fehlgeschlagen'],t2p:['Your save is kept on this PC. Crewtorch tries again.','Dein Spielstand bleibt auf diesem PC. Crewtorch versucht es weiter.'],t3:['Our valley needs your decision','Our valley braucht deine Entscheidung'],t3p:['There are two versions.','Es gibt zwei Versionen.'],t4:['Ben is hosting Our valley','Ben hostet Our valley'],t4p:['Join in the game.','Tritt im Spiel bei.'],
+ // questions
+ qBack:['Hand Our valley back?','Our valley zurückgeben?'],qBackP:['You closed the game and your last save is uploaded. After you hand it back, anybody in the crew can host.','Du hast das Spiel geschlossen und dein letzter Spielstand ist hochgeladen. Nach der Rückgabe kann jeder in der Crew hosten.'],keep:['Keep it','Behalten'],
+ qTake:['Take over from Ben?','Von Ben übernehmen?'],qTakeP:['Ben was last online 25 minutes ago. You continue from the save of 21:10. If Ben has played on since then, that progress is not included.','Ben war zuletzt vor 25 Minuten online. Du machst mit dem Spielstand von 21:10 weiter. Hat Ben danach weitergespielt, fehlt dieser Fortschritt.'],qTakeP2:['Nothing gets lost. When Ben is back, later progress is stored as a side copy and Ben can choose.','Verloren geht nichts. Wenn Ben zurück ist, wird späterer Fortschritt als Nebenkopie gespeichert und Ben kann wählen.'],waitBen:['Wait for Ben','Auf Ben warten'],
+ qTwo:['Which version should the crew continue with?','Mit welcher Version soll die Crew weitermachen?'],qTwoP:['Both versions are safe on the server. The one you do not choose stays in the history as a side copy.','Beide Versionen sind auf dem Server sicher. Die andere bleibt als Nebenkopie im Verlauf.'],
+ mineV:['Your version','Deine Version'],cleoV:["Cleo's version",'Cleos Version'],p1:['5 h 44 min played','5 h 44 min gespielt'],p2:['5 h 58 min played','5 h 58 min gespielt'],useMine:['Use my version','Meine Version nehmen'],useCleo:["Keep Cleo's version",'Cleos Version behalten'],busyCleo:['Possible as soon as Cleo has handed the world back.','Möglich, sobald Cleo die Welt zurückgegeben hat.'],later:['Decide later','Später entscheiden'],
+ qWrong:['Is this still Our valley?','Ist das noch Our valley?'],qWrongP:['The save in the game folder has changed in an unexpected way: a different world is in its place. Nothing is uploaded until you decide.','Der Spielstand im Spielordner hat sich unerwartet geändert: An seiner Stelle liegt eine andere Welt. Nichts wird hochgeladen, bis du entscheidest.'],yesShared:['Yes, share it','Ja, teilen'],noOther:['No, it is my own world','Nein, das ist meine eigene'],
+ qHalf:['The last save is not complete','Der letzte Spielstand ist unvollständig'],qHalfP:['The game may have crashed while saving. You can go on with the save of 21:35, which is on the server. The broken file stays in the game folder.','Vielleicht ist das Spiel beim Speichern abgestürzt. Du kannst mit dem Spielstand von 21:35 weitermachen, der auf dem Server ist. Die defekte Datei bleibt im Spielordner.'],useLast:['Go on with 21:35','Mit 21:35 weitermachen'],
+ qOld:['Your game is older than this save','Dein Spiel ist älter als dieser Spielstand'],qOldP:['Ben played with a newer version of Dirt Town. Update the game in Steam first. An older game may not load the save or may damage it.','Ben hat mit einer neueren Version von Dirt Town gespielt. Aktualisiere das Spiel zuerst in Steam. Ein älteres Spiel kann den Spielstand vielleicht nicht laden oder beschädigen.'],anyway:['Place it anyway','Trotzdem einsetzen'],
+ qLib:['The server does not know your last save','Der Server kennt deinen letzten Spielstand nicht'],qLibP:['The server was probably restored from a backup. This PC still has your save from yesterday 23:15. Upload it as a side copy, then choose which version to use.','Der Server wurde wohl aus einer Sicherung wiederhergestellt. Dieser PC hat noch deinen Spielstand von gestern 23:15. Lade ihn als Nebenkopie hoch und wähle dann eine Version.'],upload:['Upload','Hochladen'],forget:['Do not upload','Nicht hochladen'],
+ qRes:['Restore the version from yesterday 23:15?','Version von gestern 23:15 wiederherstellen?'],qResP:['It becomes the current version. The version from today 21:40 stays in the history.','Sie wird die aktuelle Version. Die Version von heute 21:40 bleibt im Verlauf.'],
+ qDel:['Delete this version for everybody?','Diese Version für alle löschen?'],qDelP:['The version by Dario from 26 December is removed for good. It cannot be restored.','Die Version von Dario vom 26. Dezember wird endgültig entfernt. Sie lässt sich nicht wiederherstellen.'],
+ qQuit:['Quit while you are hosting?','Beenden, während du hostest?'],qQuitP:['New saves are not uploaded until Crewtorch runs again. Nobody else can host in the meantime.','Neue Spielstände werden erst hochgeladen, wenn Crewtorch wieder läuft. Solange kann niemand sonst hosten.'],stay:['Keep running','Weiterlaufen lassen'],quitNow:['Quit anyway','Trotzdem beenden'],
+ qUpd:['Version 1.1.0 is ready','Version 1.1.0 ist bereit'],qUpdP:['Crewtorch restarts, which takes a few seconds. You are not hosting right now.','Crewtorch startet neu, das dauert ein paar Sekunden. Du hostest gerade nicht.'],restart:['Restart now','Jetzt neu starten'],next:['At the next start','Beim nächsten Start'],
+};
+const states={ // who holds the torch, action, reason why not, progress
+ free:{s:'Free'},playing:{s:'Playing',h:'B',no:['host','whyPlaying']},gone:{s:'Gone',h:'B',gone:1,a:['takeOver','qTake']},
+ down:{s:'Down',h:'A',p:60,a:['cancel']},ready:{s:'Ready',h:'A',a:['startGame'],b:['handBack','qBack']},mine:{s:'Mine',h:'A',no:['handBack','whyMine']},
+ up:{s:'Up',h:'A',p:75,no:['handBack','sUp']},wait:{s:'Wait',h:'A',a:['handBack','qBack'],b:['startGame']},off:{s:'Off',h:'A',off:1,no:['handBack','offline']},
+ two:{s:'Two',a:['decide','qTwo']},twoBusy:{s:'Two',h:'C',a:['decide','qTwoBusy']},fail:{s:'Fail',h:'A',no:['handBack','sFail']}};
+states.free.a=['host'];
+const crew=[['A','Anna'],['B','Ben'],['C','Cleo'],['D','Dario']];
+let lang=/^de/.test(navigator.language)?1:0,screen='overview',state='free';
+const t=(k,...a)=>(T[k]||[k,k])[lang].replace(/\{(\d)\}/g,(_,i)=>a[i]);
+const btn=(k,go,c='')=>`<button class="btn ${c}" ${go?`data-go="${go}"`:''}>${t(k)}</button>`;
+const line=(h,gone,big)=>`<div class="crew ${big?'big':''}">${crew.map(([i,n])=>`<span class="mate ${i==h?'holds':''} ${i==h&&gone?'gone':''}" title="${n}${i==h?', host':''}">${i==h?torch:''}${i}</span>`).join('')}</div>`;
+const action=(s,main='main')=>s.no?`<button class="btn" disabled>${t(s.no[0])}</button>`:s.a?btn(s.a[0],s.a[1]?'q:'+s.a[1]:s.a[0]=='host'?'s:down':s.a[0]=='cancel'?'s:free':s.a[0]=='startGame'?'s:mine':'',main):'';
+const row=(name,s,when)=>`<div class="world"><h2><button data-go="world">${name}</button></h2><p>${t('s'+s.s)}</p>${line(s.h,s.gone)}
+ <div class="do">${action(s)}<p class="muted">${s.no?t(s.no[1]):when}</p></div></div>`;
+const versions=[['today','Anna','5 h 44','current'],['yesterday','Ben','4 h 10','pinned'],['28.12. 20:02','Cleo','4 h 02','side'],['26.12. 22:47','Dario','2 h 31','']];
+const pages={
+ overview:()=>`<div class="top"><h1>${t('worlds')}</h1>${btn('addWorld','add')}</div><div style="height:16px"></div>
+  ${row('Our valley',states[state],t('lastPlayed','Anna',t('today')))}${row('Flower Hill',states.free,t('lastPlayed','Cleo',t('yesterday')))}`,
+ empty:()=>`<h1>${t('emptyT')}</h1><p style="margin:10px 0 20px">${t('emptyP')}</p>${btn('addWorld','add','main')}`,
+ world:()=>{const s=states[state];return `<button class="link" data-go="overview">${t('back')}</button><div class="top"><h1>Our valley</h1><button class="link">${t('rename')}</button></div><p class="muted">Dirt Town, Valley</p>
+  ${line(s.h,s.gone,1)}<div class="status"><strong>${t('s'+s.s)}</strong>${t('d'+s.s)}${s.p?`<div class="bar" role="progressbar" aria-valuenow="${s.p}"><i style="width:${s.p}%"></i></div>`:''}</div>
+  <div class="row">${action(s)}${s.b?btn(s.b[0],s.b[1]?'q:'+s.b[1]:'s:mine'):''}${s.no?`<span class="muted">${t(s.no[1])}</span>`:''}</div>
+  <section><h2>${t('history')}</h2><p class="muted">${t('histP')}</p><table><tr><th>${t('when')}<th>${t('who')}<th>${t('played')}<th><th></tr>${versions.map((v,i)=>`<tr><td>${t(v[0])}<td>${v[1]}<td>${v[2]} min<td>${v[3]?t(v[3]):''}<td>${i?`<button class="link" data-go="q:qRes">${t('restore')}</button>`:''}<button class="link">${t(v[3]=='pinned'?'unpin':'pin')}</button>${i?`<button class="link" data-go="q:qDel">${t('del')}</button>`:''}`).join('')}</table></section>`},
+ members:()=>`<div class="top"><h1>Diggers</h1>${btn('invite')}</div><p class="muted">${t('storage')}. ${t('inviteP')}</p><section><h2>${t('members')}</h2><table>${crew.map(([i,n],k)=>`<tr><td>${n}${k?'':` (${t('you')})`}<td>${t(k?'member':'admin')}<td>${k?`<button class="link">${t('makeAdmin')}</button><button class="link">${t('remove')}</button>`:`<button class="link">${t('leave')}</button>`}`).join('')}</table></section>
+  <div class="field"><label for="sid">${t('bySteam')}</label><div class="row"><input id="sid" placeholder="7656119…" style="flex:1">${btn('add')}</div></div>`,
+ add:()=>`<h1>${t('addWorld')}</h1><p style="margin:8px 0">${t('addP')}</p><table><tr><th><th>${t('site')}<th>${t('saved')}<th>${t('size')}</tr>${[['Valley','today','28 MB'],['Valley','yesterday','9 MB'],['Flower Hill','28.12. 20:02','4 MB']].map((s,i)=>`<tr><td><input type="radio" name="s" aria-label="${s[0]}" ${i?'':'checked'}><td>${s[0]}<td>${t(s[1])}<td>${s[2]}`).join('')}</table>
+  <div class="field"><label for="wn">${t('nameW')}</label><input id="wn" value="Our valley"></div><div class="row">${btn('share','overview','main')}${btn('cancel','overview')}</div>`,
+ settings:()=>`<h1>${t('settings')}</h1><div class="field"><label for="lg">${t('lang')}</label><select id="lg"><option ${lang?'':'selected'}>English<option ${lang?'selected':''}>Deutsch</select></div>
+  <section><h2>${t('uploads')}</h2><label class="check"><input type="radio" name="u" checked>${t('upEach')}</label><label class="check"><input type="radio" name="u">${t('upEnd')}</label></section>
+  <section><h2>${t('notes')}</h2><p class="muted">${t('nAlways')}</p><label class="check"><input type="checkbox" checked>${t('nHost')}</label><label class="check"><input type="checkbox">${t('nFree')}</label></section>
+  <section><label class="check"><input type="checkbox" checked>${t('autostart')}</label></section>
+  <section><h2>${t('devices')}</h2><table><tr><td>ANNA-PC<td>${t('thisPc')}<td><button class="link" data-go="signin">${t('signOut')}</button><tr><td>LAPTOP<td>${t('yesterday')}<td><button class="link">${t('remove')}</button></table></section><p class="muted" style="margin-top:20px">${t('version')}</p>`,
+ tray:()=>`<h1>${t('trayT')}</h1><section class="row" style="align-items:flex-start;gap:40px"><div>${[1,2,3,4].map(i=>`<div class="toast"><b>${t('t'+i)}</b>${t('t'+i+'p')}</div>`).join('')}</div><div class="menu"><button data-go="overview"><b>${t('open')}</b></button><button data-go="world">${t('hosting')}</button><button data-go="q:qBack">${t('handBack')}</button><button data-go="q:qQuit">${t('quit')}</button></div></section>`};
+const start={
+ signin:()=>`<h1>${t('joinT')}</h1><p style="margin-top:8px">${t('joinP')}</p><div class="field"><label for="url">${t('joinL')}</label><input id="url" value="https://crew.example/invite#k3v9…"></div><div>${btn('steam','waiting','main')}</div>`,
+ waiting:()=>`<h1>${t('waitT')}</h1><p style="margin:8px 0 20px">${t('waitP')}</p><div class="row">${btn('again','name')}${btn('cancel','signin')}</div>`,
+ name:()=>`<h1>${t('nameT')}</h1><div class="field"><label for="nm">${t('nameL')}</label><input id="nm" value="Anna"></div><div>${btn('go','overview','main')}</div>`};
+const ask=(h,p,...b)=>()=>`<h2 id="qh">${t(h)}</h2>${p.map(x=>`<p>${t(x)}</p>`).join('')}<div class="row">${b.join('')}</div>`;
+const questions={
+ qBack:ask('qBack',['qBackP'],btn('keep','x'),btn('handBack','s:free','main')),
+ qTake:ask('qTake',['qTakeP','qTakeP2'],btn('waitBen','x'),btn('takeOver','s:down','main')),
+ qTwo:(busy)=>`<h2 id="qh">${t('qTwo')}</h2><p>${t('qTwoP')}</p><div class="two"><div><h3>${t('mineV')}</h3>${t('today')}<span>${t('p1')}</span><small>28 MB</small>${busy?`<button class="btn" disabled>${t('useMine')}</button><small>${t('busyCleo')}</small>`:btn('useMine','s:free')}</div><div><h3>${t('cleoV')}</h3>${lang?'heute 22:05':'today 22:05'}<span>${t('p2')}</span><small>29 MB</small>${btn('useCleo','s:free')}</div></div><div class="row"><button class="link" data-go="x">${t('later')}</button></div>`,
+ qTwoBusy:()=>questions.qTwo(true),
+ qWrong:ask('qWrong',['qWrongP'],btn('later','x'),btn('yesShared','x'),btn('noOther','x','main')),
+ qHalf:ask('qHalf',['qHalfP'],btn('later','x'),btn('useLast','s:ready','main')),
+ qOld:ask('qOld',['qOldP'],btn('anyway','s:ready','stop'),btn('close','x','main')),
+ qLib:ask('qLib',['qLibP'],btn('later','x'),btn('forget','x'),btn('upload','s:two','main')),
+ qRes:ask('qRes',['qResP'],btn('cancel','x'),btn('restore','x','main')),
+ qDel:ask('qDel',['qDelP'],btn('cancel','x'),btn('del','x','stop')),
+ qQuit:ask('qQuit',['qQuitP'],btn('quitNow','x','stop'),btn('stay','x','main')),
+ qUpd:ask('qUpd',['qUpdP'],btn('next','x'),btn('restart','x','main'))};
+const $=i=>document.getElementById(i);
+function draw(){
+ document.documentElement.lang=lang?'de':'en';
+ const off=states[state].off,nav=(k,l,c='')=>`<button class="${c}" data-go="${k}" ${screen==k||(k=='overview'&&/world|empty|add/.test(screen))?'aria-current="page"':''}>${l}</button>`;
+ $('window').innerHTML=`<div class="title">${logo}<span>Crewtorch</span><button aria-label="Minimize">–</button><button aria-label="${t('close')}" data-go="tray">×</button></div><div class="app">${start[screen]?`<div class="start"><aside>${logo}</aside><main>${start[screen]()}</main></div>`:`<nav class="rail">${nav('overview',t('worlds'))}${nav('members','Diggers')}${nav('settings',t('settings'))}<div class="space"></div><div class="net ${off?'off':''}"><i></i>${t(off?'offline':'connected')}</div></nav><main>${pages[screen]()}</main>`}</div>`;
+ const g=(go,l,on)=>`<button data-go="${go}" aria-pressed="${!!on}">${l}</button>`;
+ $('guide').innerHTML=`<h2>Language</h2>${g('l:0','English',!lang)}${g('l:1','Deutsch',lang)}<h2>Screens</h2>${[['signin','Sign in'],['waiting','Waiting for the browser'],['name','First name'],['empty','No worlds yet'],['overview','Overview'],['world','One world and its history'],['add','Share a world'],['members','Members'],['settings','Settings'],['tray','Tray and notifications']].map(([k,l])=>g(k,l,screen==k)).join('')}
+ <h2>State of "Our valley"</h2>${[['free','Free'],['playing','Ben is playing'],['gone','Ben is offline'],['down','Downloading'],['ready','Ready'],['mine','You are playing'],['up','Uploading'],['wait','Not handed back'],['off','No connection'],['two','Two versions'],['twoBusy','Two versions, Cleo plays'],['fail','Upload fails']].map(([k,l])=>g('s:'+k,l,state==k)).join('')}
+ <h2>Questions</h2>${[['qBack','Hand back'],['qTake','Take over'],['qTwo','Two versions'],['qWrong','Another world'],['qHalf','Incomplete save'],['qOld','Older game'],['qLib','Server restored'],['qRes','Restore'],['qDel','Delete'],['qQuit','Quit while hosting'],['qUpd','Update']].map(([k,l])=>g('q:'+k,l)).join('')}`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(!b)return;const[g,v]=b.dataset.go.split(':');
+ if(g=='q'){$('dialog').innerHTML=questions[v]();$('dialog').setAttribute('aria-labelledby','qh');if(!$('dialog').open)$('dialog').showModal();return}
+ $('dialog').close();
+ if(g=='l')lang=+v;else if(g=='s'){state=v;if(!pages[screen]||/members|settings|tray|add|empty/.test(screen))screen='world'}else if(g!='x')screen=g;
+ draw()});
+document.addEventListener('change',e=>{if(e.target.id=='lg'){lang=e.target.selectedIndex;draw()}});
+const h=new URLSearchParams(location.hash.slice(1));if(h.has('lang'))lang=+h.get('lang');if(h.has('screen'))screen=h.get('screen');if(h.has('state'))state=h.get('state');
+draw();if(h.has('q'))document.querySelector(`[data-go="q:${h.get('q')}"]`).click();
+</script>
+</html>
