@@ -28,6 +28,7 @@ jobs:
       - run: dotnet test tests/Crewtorch.Games.Tests
       - run: dotnet test tests/Crewtorch.Server.Tests
       - run: dotnet test tests/Crewtorch.Client.Tests
+      - run: sudo apt-get install -y --no-install-recommends libfontconfig1 # For drawing the windows.
       - run: dotnet test tests/Crewtorch.Desktop.Tests
       - run: docker build -f src/Crewtorch.Server/Dockerfile .
   windows:
