@@ -108,6 +108,20 @@ public sealed class HostingTests(Mongo mongo) : ScenarioTests(mongo)
     }
 
     [Fact]
+    public async Task A_save_right_before_handing_back_is_uploaded_first()
+    {
+        await anna.Host(world);
+        await Task.Delay(100); // The app has looked at the file and found it unchanged.
+        var written = Path.Combine(anna.Root, "written");
+        TestFolder.Write(written, TestFolder.Save(200, "last"));
+        File.Move(written, anna.InGame(), overwrite: true);
+        await anna.Ask(world, new Wish.HandBack());
+        await IsHead(200, "last");
+        await anna.Quiet(world);
+        Assert.Equal(Question.None, anna.Status(world)!.Question);
+    }
+
+    [Fact]
     public async Task Nothing_is_placed_while_the_game_runs()
     {
         await anna.Until(world, s => s.World is not null, "online");

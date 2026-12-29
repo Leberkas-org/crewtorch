@@ -54,7 +54,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     readonly CancellationTokenSource stopping = new();
     Notes notes;
     World? world;
-    bool isOnline, isRemoved, isOldCopyBack, stepRuns, lookRuns, isSettled, askOlderGame, offerLibrary;
+    bool isOnline, isRemoved, isOldCopyBack, stepRuns, lookRuns, lookIsOld, isSettled, askOlderGame, offerLibrary;
     // A problem is forgotten as soon as something works again. A message stays until the player does something.
     string? process, problem, message, waitingFor;
     double? progress;
@@ -83,7 +83,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
         Receive<Looked>(OnLooked);
         Receive<StepDone>(OnDone);
         Receive<StepFailed>(m => { stepRuns = false; Failed(m.Error); });
-        Receive<LookFailed>(m => { lookRuns = false; Failed(m.Error); });
+        Receive<LookFailed>(m => { lookRuns = lookIsOld = false; Failed(m.Error); });
         Receive<Progressed>(m => { progress = m.Part; Show(); });
         Receive<HistoryLooked>(m => { offerLibrary = !m.KnowsLibraryCopy && notes.Library is not null; Show(); });
     }
@@ -173,6 +173,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
             case Wish.HandBack when notes.SessionId is null: return "You are not hosting this world.";
             case Wish.HandBack:
                 Save(notes with { HandBack = true });
+                LookAgain();
                 return null;
             case Wish.KeepHosting:
                 if (notes.Pending is Request.Return) return "It is being handed back already.";
@@ -258,9 +259,14 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
         }, stop);
     }
 
+    /// <summary>What was seen so far no longer counts, not even the result of a look that is still going on.</summary>
+    void LookAgain() => (isSettled, lookIsOld) = (false, lookRuns);
+
     void OnTick()
     {
+        var before = process;
         process = parts.Watch.Running;
+        if (process != before) LookAgain(); // The game may have saved right before it was closed.
         if (process is not null && notes.Placed is not null && notes.Run?.Process != process) Save(notes with { Run = new(Guid.NewGuid(), process) });
         if (notes.SessionId is not null) live = parts.Watch.Live;
         if (notes.Library is { } library && Now - library.KeptSince > KeepLibraryCopy && !notes.IsActive && !offerLibrary)
@@ -298,8 +304,10 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
     void OnLooked(Looked m)
     {
         lookRuns = false;
+        var isOld = lookIsOld;
+        lookIsOld = false;
         if (notes.Placed is not { } placed) return;
-        isSettled = m.Sighting is Sighting.Known;
+        isSettled = m.Sighting is Sighting.Known && !isOld;
         switch (m.Sighting)
         {
             case Sighting.Known:
@@ -337,7 +345,7 @@ sealed class SharedWorldActor : ReceiveActor, IWithTimers
         if (!stepRuns && Now >= notBefore)
         {
             var next = Next();
-            if (next is NextStep.Place or NextStep.MoveOut)
+            if (next is NextStep.Place or NextStep.MoveOut or NextStep.AskToHandBack)
             {
                 // The game may have been started since the last look.
                 process = parts.Watch.Running;

@@ -99,8 +99,11 @@ sealed class ServerActor : ReceiveActor
     {
         if (damaged.Contains(id) && worlds.TryGetValue(id, out var broken))
         {
-            Publish(state with { Worlds = state.Worlds.SetItem(id, new(id, broken.GroupId, broken, Phase.Problem, false,
-                $"The notes about this world on this PC are damaged. Nothing was changed. Its files are in {folder.WorldFolder(id)}.")) });
+            Publish(state with
+            {
+                Worlds = state.Worlds.SetItem(id, new(id, broken.GroupId, broken, Phase.Problem, false,
+                $"The notes about this world on this PC are damaged. Nothing was changed. Its files are in {folder.WorldFolder(id)}."))
+            });
             return;
         }
         if (worlds.TryGetValue(id, out var world) && !actors.ContainsKey(id)) Start(new Notes(id, world.GroupId, world.Game));

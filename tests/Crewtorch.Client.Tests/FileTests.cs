@@ -116,9 +116,14 @@ public sealed class FileTests : IDisposable
         var elsewhere = Path.Combine(pc.Root, "elsewhere");
         Directory.CreateDirectory(elsewhere);
         var link = Path.Combine(pc.Root, "link");
-        // A junction needs no special rights on Windows, unlike a symbolic link.
-        using (var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", link, elsewhere])
-            { RedirectStandardOutput = true, CreateNoWindow = true })!) process.WaitForExit();
+        if (OperatingSystem.IsWindows())
+        {
+            // A junction needs no special rights, unlike a symbolic link.
+            var start = new System.Diagnostics.ProcessStartInfo("cmd", ["/c", "mklink", "/J", link, elsewhere]) { RedirectStandardOutput = true, CreateNoWindow = true };
+            using var process = System.Diagnostics.Process.Start(start)!;
+            process.WaitForExit();
+        }
+        else Directory.CreateSymbolicLink(link, elsewhere);
         Assert.True(Directory.Exists(link));
         var hash = TestFolder.Write(pc.InLibrary("incoming.save"), TestFolder.Save(9));
         Assert.Throws<UnexpectedFileException>(() => new SaveFiles().Place(pc.InLibrary("incoming.save"), Path.Combine(link, "valley.save"), hash));

@@ -37,6 +37,6 @@
 ## 6. End to end
 
 - [x] 6.1 Add `src/Crewtorch.Cli` with sign-in, worlds, host, hand back, take over, push, pull and restore; verify `--help` lists them
-- [ ] 6.2 Run two command-line clients, the fake game and the server container through 100 random handovers with crashes; verify every finished save is accounted for
-- [ ] 6.3 Verify `dotnet publish` of the command-line client with Native AOT gives no new warnings and passes 6.2
+- [x] 6.2 Run two command-line clients, the fake game and the server container through 100 random handovers with crashes; verify every finished save is accounted for
+- [x] 6.3 Verify `dotnet publish` of the command-line client with Native AOT gives no new warnings and passes 6.2
 - [ ] 6.4 Owner and a friend pass a copy of a real Dirt Town world back and forth twice, after backing up their saves; verify both see the latest progress

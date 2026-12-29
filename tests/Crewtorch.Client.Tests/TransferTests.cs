@@ -105,6 +105,7 @@ public sealed class TransferTests(Mongo mongo) : IClassFixture<Mongo>, IDisposab
         // The parts are right, but they are not the file that was promised.
         await Assert.ThrowsAsync<ServerUnreachableException>(() =>
             transfers.Download(api, group, entry with { Sha256 = new('0', 64) }, target + "2", _ => { }, default));
+        if (!OperatingSystem.IsWindows()) return; // Elsewhere an empty file can be larger than the disk.
         // Far larger than any disk.
         var full = await Assert.ThrowsAnyAsync<IOException>(() => transfers.Download(api, group, entry with { Size = 1L << 43 }, target + "2", _ => { }, default));
         Assert.True(SaveFollower.IsDiskFull(full), $"{full.HResult:x} {full.Message}");
