@@ -1,0 +1,661 @@
+using System.Collections.Immutable;
+using Akka.Actor;
+using Crewtorch.Client.Files;
+using Crewtorch.Client.Server;
+using Crewtorch.Core;
+using Crewtorch.Games;
+using Crewtorch.Protocol;
+
+namespace Crewtorch.Client.Worlds;
+
+/// <summary>What the player can ask for. The answer is null, or why it is not possible.</summary>
+public abstract record Wish
+{
+    public sealed record Host : Wish;
+    public sealed record TakeOver(Guid ExpectedSessionId) : Wish;
+    public sealed record HandBack : Wish;
+    public sealed record KeepHosting : Wish;
+    public sealed record PushMine : Wish;
+    public sealed record PullTheirs : Wish;
+    public sealed record ItIsTheSharedWorld : Wish;
+    public sealed record ItIsAnotherWorld : Wish;
+    public sealed record PlaceInOlderGame : Wish;
+    public sealed record UploadLibraryCopy : Wish;
+    public sealed record ForgetLibraryCopy : Wish;
+}
+
+public sealed record WorldParts(
+    Game Game, SteamId Player, ServerApi Api, Transfers Transfers, SaveFiles Files, IGameWatch Watch, TimeProvider Clock,
+    Action<WorldStatus> Show, Action<HostStatus> Report, Func<bool> UploadOnlyAtEnd, TimeSpan LookEvery);
+
+/// <summary>
+/// Carries out the steps of the <see cref="Planner"/> for one world. Files and network are used outside the actor. What
+/// they return is applied to the newest notes and written to disk before the next step begins.
+/// </summary>
+sealed class SharedWorldActor : ReceiveActor, IWithTimers
+{
+    public sealed record ServerSays(World? World, bool IsOnline, bool IsRemoved);
+    public sealed record Ask(Wish Wish);
+    public sealed record Answer(string? Problem);
+    sealed record Tick;
+    sealed record Looked(Sighting Sighting, string? Process, string CopyName);
+    sealed record StepDone(Func<Notes, Notes> Change, World? Fresh = null, bool IsRemoved = false, string? Message = null);
+    sealed record StepFailed(Exception Error);
+    sealed record LookFailed(Exception Error);
+    sealed record Progressed(double Part);
+    sealed record HistoryLooked(bool KnowsLibraryCopy);
+
+    static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(2), LongestPause = TimeSpan.FromMinutes(5), ReportEvery = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan KeepLibraryCopy = TimeSpan.FromDays(30);
+
+    readonly WorldParts parts;
+    readonly string folder;
+    readonly JsonFile<Notes> file;
+    readonly CancellationTokenSource stopping = new();
+    Notes notes;
+    World? world;
+    bool isOnline, isRemoved, isOldCopyBack, stepRuns, lookRuns, isSettled, askOlderGame, offerLibrary;
+    // A problem is forgotten as soon as something works again. A message stays until the player does something.
+    string? process, problem, message, waitingFor;
+    double? progress;
+    LiveDetails live = LiveDetails.None;
+    SaveFollower? follower;
+    TimeSpan pause = FirstPause;
+    DateTimeOffset notBefore, lastReport;
+    HostStatus? reported;
+    Guid? historyLookedAt;
+    WorldStatus? shown;
+
+    public ITimerScheduler Timers { get; set; } = null!;
+
+    public SharedWorldActor(Notes start, string folder, WorldParts parts)
+    {
+        (notes, this.folder, this.parts) = (start, folder, parts);
+        file = NotesIn(folder);
+        Receive<ServerSays>(OnServer);
+        Receive<Ask>(m =>
+        {
+            var no = Wanted(m.Wish);
+            Sender.Tell(new Answer(no));
+            if (no is null) { (problem, message, notBefore, pause) = (null, null, default, FirstPause); Go(); }
+        });
+        Receive<Tick>(_ => OnTick());
+        Receive<Looked>(OnLooked);
+        Receive<StepDone>(OnDone);
+        Receive<StepFailed>(m => { stepRuns = false; Failed(m.Error); });
+        Receive<LookFailed>(m => { lookRuns = false; Failed(m.Error); });
+        Receive<Progressed>(m => { progress = m.Part; Show(); });
+        Receive<HistoryLooked>(m => { offerLibrary = !m.KnowsLibraryCopy && notes.Library is not null; Show(); });
+    }
+
+    public static JsonFile<Notes> NotesIn(string folder) => new(Path.Combine(folder, "state.json"), NotesJson.Default.Notes);
+
+    string Outbox(string name) => Path.Combine(folder, "outbox", name);
+    string IncomingFile => Path.Combine(folder, "incoming.save");
+    string LibraryFile => Path.Combine(folder, "library.save");
+    string InGame(string name) => Path.Combine(parts.Game.SaveFolder(parts.Player), name);
+    DateTimeOffset Now => parts.Clock.GetUtcNow();
+
+    /// <summary>
+    /// Notes that cannot be written, for example on a full disk, must not stop this actor. Nothing has changed in memory
+    /// then, so the same step comes again.
+    /// </summary>
+    protected override bool AroundReceive(Receive receive, object message)
+    {
+        try
+        {
+            return base.AroundReceive(receive, message);
+        }
+        catch (Exception e)
+        {
+            Failed(e);
+            if (message is Ask) Sender.Tell(new Answer(problem));
+            return true;
+        }
+    }
+
+    protected override void PreStart()
+    {
+        process = parts.Watch.Running;
+        // A save that appeared while neither the app nor that game was running belongs to a run of its own.
+        if (notes.Run is { } run && run.Process != process) notes = notes with { Run = null };
+        RemoveLeftovers();
+        Follow();
+        Timers.StartPeriodicTimer("tick", new Tick(), TimeSpan.Zero, parts.LookEvery);
+    }
+
+    protected override void PostStop()
+    {
+        stopping.Cancel();
+        stopping.Dispose();
+    }
+
+    void RemoveLeftovers()
+    {
+        if (!Directory.Exists(Outbox(""))) return;
+        foreach (var path in Directory.EnumerateFiles(Outbox("")))
+            if (!notes.Queue.Any(q => q.File == Path.GetFileName(path))) SaveFiles.Forget(path);
+    }
+
+    void Follow()
+    {
+        follower = notes.Placed is { } placed ? new(InGame(placed.FileName), parts.Game.Rules, parts.Clock) : null;
+        isSettled = false;
+    }
+
+    /// <summary>First on the disk, then in memory.</summary>
+    void Save(Notes next)
+    {
+        if (next == notes) return;
+        file.Write(next);
+        var placed = notes.Placed?.FileName;
+        notes = next;
+        if (next.Placed?.FileName != placed) Follow();
+    }
+
+    string? Wanted(Wish wish)
+    {
+        var closed = parts.Watch.Running is null;
+        switch (wish)
+        {
+            case Wish.Host or Wish.TakeOver when !isOnline || world is null: return "The server cannot be reached right now.";
+            case Wish.Host or Wish.TakeOver when !closed: return $"Close {parts.Game.Name} first.";
+            case Wish.Host or Wish.TakeOver when offerLibrary: return "Decide first what happens with the save the server does not know.";
+            case Wish.Host or Wish.TakeOver when notes.IsActive: return "This PC is still busy with this world.";
+            case Wish.Host or Wish.TakeOver when !Directory.Exists(parts.Game.SaveFolder(parts.Player)):
+                return $"No saves of {parts.Game.Name} were found for your Steam account. Start the game once and create a world.";
+            case Wish.Host:
+                Save(notes with { Pending = new Request.Take(Guid.NewGuid(), Guid.NewGuid(), Now), HandBack = false });
+                return null;
+            case Wish.TakeOver w:
+                Save(notes with { Pending = new Request.Replace(Guid.NewGuid(), Guid.NewGuid(), Now, w.ExpectedSessionId), HandBack = false });
+                return null;
+            case Wish.HandBack when notes.SessionId is null: return "You are not hosting this world.";
+            case Wish.HandBack:
+                Save(notes with { HandBack = true });
+                return null;
+            case Wish.KeepHosting:
+                if (notes.Pending is Request.Return) return "It is being handed back already.";
+                Save(notes with { HandBack = false });
+                return null;
+            case Wish.PushMine or Wish.PullTheirs when notes.Choice is null: return "There is nothing to choose any more.";
+            case Wish.PushMine or Wish.PullTheirs when !notes.Queue.IsEmpty || !isSettled && notes.Placed is not null:
+                return "Your newest save is still being uploaded. Try again in a moment.";
+            case Wish.PushMine or Wish.PullTheirs when !closed: return $"Close {parts.Game.Name} first.";
+            case Wish.PushMine:
+                if (world?.Hosting is { } hosting) return $"{NameOf(hosting.Host)} is hosting right now. Ask them to hand the world back first.";
+                Save(notes with { Pending = new Request.Push(Guid.NewGuid(), notes.Choice!.VersionId, notes.Choice.SeenHeadId) });
+                return null;
+            case Wish.PullTheirs:
+                Save(notes with { Choice = null });
+                return null;
+            case Wish.ItIsTheSharedWorld when notes.Doubt?.Stamp is null: return "There is no file to continue with.";
+            case Wish.ItIsTheSharedWorld:
+                Save(notes with { Accepted = notes.Doubt!.Stamp, Doubt = null });
+                return null;
+            case Wish.ItIsAnotherWorld when notes.Doubt is null: return "There is nothing to decide any more.";
+            case Wish.ItIsAnotherWorld:
+                // That file belongs to the player from now on. While hosting, the shared world is placed again in a free slot.
+                Save(notes with { Doubt = null, Placed = null, Run = null, Accepted = null, Wanted = notes.SessionId is null ? null : notes.BasedOn });
+                return null;
+            case Wish.PlaceInOlderGame:
+                askOlderGame = false;
+                Save(notes with { PlaceInOlderGame = true });
+                return null;
+            case Wish.UploadLibraryCopy when !offerLibrary || world is null || notes.Library is null || notes.IsActive: return "There is nothing to upload.";
+            case Wish.UploadLibraryCopy:
+                var library = notes.Library!;
+                var name = Guid.NewGuid() + ".save";
+                if (SaveFiles.CopyUnchanged(LibraryFile, Outbox(name)) != library.Hash) return "The copy on this PC is damaged.";
+                Save(notes with { Queue = [new(library.VersionId, Guid.NewGuid(), name, library.Hash, library.Info, library.GameBuild, library.SavedAt)], BasedOn = world.Head.Id });
+                offerLibrary = false;
+                return null;
+            case Wish.ForgetLibraryCopy:
+                offerLibrary = false;
+                Save(notes with { Library = null });
+                SaveFiles.Forget(LibraryFile);
+                return null;
+            default: throw new ArgumentOutOfRangeException(nameof(wish));
+        }
+    }
+
+    static string NameOf(Player player) => player.DisplayName ?? player.SteamId;
+
+    void OnServer(ServerSays m)
+    {
+        if (m.IsOnline && !isOnline) (notBefore, pause, reported) = (default, FirstPause, null);
+        (isOnline, isRemoved) = (m.IsOnline, m.IsRemoved);
+        if (m.World is not null || m.IsRemoved) world = m.World;
+        LookAtHistory();
+        Go();
+    }
+
+    /// <summary>
+    /// After a restored backup the server can know less than this PC. A version that is missing only because newer ones
+    /// have pushed it out is no reason to ask.
+    /// </summary>
+    void LookAtHistory()
+    {
+        if (notes.Library is not { } library || !isOnline || world is null || historyLookedAt == world.Head.Id || notes.IsActive) return;
+        historyLookedAt = world.Head.Id;
+        if (world.Head.Id == library.VersionId || world.LastPlayedAt >= library.SavedAt)
+        {
+            offerLibrary = false;
+            return;
+        }
+        Run(async stop => Knows(await parts.Api.Versions(notes.GroupId, notes.WorldId, stop), library.VersionId), new HistoryLooked(true));
+
+        static HistoryLooked Knows(ImmutableList<Protocol.Version> versions, Guid id) => new(versions.Exists(v => v.Id == id));
+    }
+
+    void Run<T>(Func<CancellationToken, Task<T>> work, T otherwise)
+    {
+        var (self, stop) = (Self, stopping.Token);
+        _ = Task.Run(async () =>
+        {
+            try { self.Tell(await work(stop)); }
+            catch (Exception e) when (e is RefusedException or ServerUnreachableException or OperationCanceledException) { self.Tell(otherwise); }
+        }, stop);
+    }
+
+    void OnTick()
+    {
+        process = parts.Watch.Running;
+        if (process is not null && notes.Placed is not null && notes.Run?.Process != process) Save(notes with { Run = new(Guid.NewGuid(), process) });
+        if (notes.SessionId is not null) live = parts.Watch.Live;
+        if (notes.Library is { } library && Now - library.KeptSince > KeepLibraryCopy && !notes.IsActive && !offerLibrary)
+        {
+            Save(notes with { Library = null });
+            SaveFiles.Forget(LibraryFile);
+        }
+        isOldCopyBack = notes is { Placed: null, Step: FileStep.None, Library: { } old } && IsBack(old);
+        Look();
+        Go();
+    }
+
+    /// <summary>Steam Cloud can bring back a save that was moved out. It is left alone, but the player should not load it.</summary>
+    bool IsBack(LibraryCopy old)
+    {
+        var path = InGame(old.FileName);
+        return Stamp.Of(path) is { } stamp && stamp.Size == Stamp.Of(LibraryFile)?.Size && parts.Game.Read(path) == old.Info;
+    }
+
+    void Look()
+    {
+        if (lookRuns || follower is not { } eyes || notes.Placed is not { } placed || notes.Doubt is not null || notes.Step != FileStep.None) return;
+        lookRuns = true;
+        var (self, accepted, name, now) = (Self, notes.Accepted, Guid.NewGuid() + ".save", process);
+        var copy = Outbox(name);
+        _ = Task.Run(() =>
+        {
+            Sighting sighting;
+            try { sighting = eyes.Look(placed.Stamp, placed.Hash, placed.Info, accepted, () => copy); }
+            catch (Exception e) { self.Tell(new LookFailed(e)); return; }
+            self.Tell(new Looked(sighting, now, name));
+        });
+    }
+
+    void OnLooked(Looked m)
+    {
+        lookRuns = false;
+        if (notes.Placed is not { } placed) return;
+        isSettled = m.Sighting is Sighting.Known;
+        switch (m.Sighting)
+        {
+            case Sighting.Finished { Copy: "" } same:
+                Save(notes with { Placed = placed with { Stamp = same.Stamp }, Accepted = null });
+                break;
+            case Sighting.Finished save:
+                var run = notes.Run ?? new(Guid.NewGuid(), m.Process ?? "");
+                var outgoing = new Outgoing(Guid.NewGuid(), run.Id, m.CopyName, save.Hash, save.Info, parts.Watch.InstalledBuild ?? "", save.Stamp.ModifiedAt);
+                // A newer save of the same run replaces one that was not sent yet.
+                var replaced = notes.Queue.LastOrDefault() is { RequestId: null } last && last.RunId == run.Id ? last : null;
+                Save(notes with
+                {
+                    Placed = placed with { Hash = save.Hash, Stamp = save.Stamp, Info = save.Info },
+                    Run = run,
+                    Accepted = null,
+                    Queue = (replaced is null ? notes.Queue : notes.Queue.Remove(replaced)).Add(outgoing),
+                });
+                if (replaced is not null) SaveFiles.Forget(Outbox(replaced.File));
+                break;
+            case Sighting.Doubtful doubt:
+                Save(notes with { Doubt = new(doubt.Reason, doubt.Stamp) });
+                break;
+        }
+        Go();
+    }
+
+    void Go()
+    {
+        if (!stepRuns && Now >= notBefore)
+        {
+            var next = Next();
+            if (next is NextStep.Place or NextStep.MoveOut)
+            {
+                // The game may have been started since the last look.
+                process = parts.Watch.Running;
+                next = Next();
+            }
+            waitingFor = (next as NextStep.Wait)?.For;
+            askOlderGame = next is NextStep.AskAboutOlderGame;
+            if (Do(next) is { } work) Start(work);
+        }
+        Show();
+        Report();
+    }
+
+    NextStep Next() => Planner.Next(new(notes, world, isOnline && world is not null, isRemoved, process is not null, isSettled && !lookRuns,
+        parts.UploadOnlyAtEnd(), parts.Watch.InstalledBuild, Now));
+
+    void Start(Func<CancellationToken, Task<StepDone>> work)
+    {
+        stepRuns = true;
+        var (self, stop) = (Self, stopping.Token);
+        _ = Task.Run(async () =>
+        {
+            try { self.Tell(await work(stop)); }
+            catch (Exception e) { self.Tell(new StepFailed(e)); }
+        });
+    }
+
+    Func<CancellationToken, Task<StepDone>>? Do(NextStep next)
+    {
+        var (n, api) = (notes, parts.Api);
+        switch (next)
+        {
+            case NextStep.GiveUpRequest m:
+                Save(n with { Pending = null });
+                message = m.Why;
+                return null;
+
+            case NextStep.SendRequest m:
+                return stop => Send(m.Request, stop);
+
+            case NextStep.Download m:
+                return async stop =>
+                {
+                    var version = (await api.Versions(n.GroupId, n.WorldId, stop)).Find(v => v.Id == m.VersionId)
+                        ?? throw new UnexpectedFileException("The server no longer has this version.");
+                    if (version.Files is not [var entry] || !parts.Game.Rules.IsSaveFileName(entry.Path))
+                        throw new UnexpectedFileException("The files of this world do not fit the game. Nothing was placed.");
+                    await parts.Transfers.Download(api, n.GroupId, entry, IncomingFile, Tell, stop);
+                    if (parts.Game.Read(IncomingFile) is not { } info || parts.Game.Rules.SharedFileName(info) != entry.Path)
+                        throw new UnexpectedFileException("This is not a valid save of the game. Nothing was placed.");
+                    return new(x => x with { Incoming = new(version.Id, entry.Sha256, info, version.GameBuild) });
+                };
+
+            case NextStep.Place:
+                if (n.Step != FileStep.Placing)
+                {
+                    var used = Directory.EnumerateFileSystemEntries(parts.Game.SaveFolder(parts.Player)).Select(p => Path.GetFileName(p)).ToList();
+                    Save(n = n with { Step = FileStep.Placing, SlotName = parts.Game.Rules.FreeSlot(n.Incoming!.Info, used) });
+                }
+                return _ =>
+                {
+                    var (incoming, target) = (n.Incoming!, InGame(n.SlotName!));
+                    try
+                    {
+                        parts.Files.Place(IncomingFile, target, incoming.Hash);
+                    }
+                    catch (UnexpectedFileException) when (File.Exists(target) && !SaveFiles.Has(target, incoming.Hash))
+                    {
+                        // Somebody else used the name in the meantime. Choose another one.
+                        return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, SlotName = null }));
+                    }
+                    catch (Exception e) when (e is FileNotFoundException or UnexpectedFileException && !SaveFiles.Has(IncomingFile, incoming.Hash))
+                    {
+                        return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, SlotName = null, Incoming = null }));
+                    }
+                    var placed = new Placed(n.SlotName!, incoming.Hash, Stamp.Of(target)!, incoming.Info);
+                    return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, SlotName = null, Incoming = null, Wanted = null, Placed = placed, Run = null }));
+                };
+
+            case NextStep.PrepareCommit m:
+                return async stop =>
+                {
+                    // A live message can be older than an answer. Making a side copy without need would be a nuisance, so look again.
+                    var fresh = m.AsSideCopy ? await Fetch(stop) : world;
+                    var isHost = n.SessionId is { } mine && fresh?.Hosting?.SessionId == mine && fresh.Head.Id == n.BasedOn;
+                    return new(x => x with
+                    {
+                        Queue = x.Queue.IsEmpty || x.Queue[0].RequestId is not null
+                            ? x.Queue
+                            : x.Queue.SetItem(0, x.Queue[0] with { RequestId = Guid.NewGuid(), AsSideCopy = !isHost, BasedOn = x.BasedOn }),
+                    }, fresh);
+                };
+
+            case NextStep.Upload m:
+                return stop => Upload(m.Save, stop);
+
+            case NextStep.AskToHandBack m:
+                Save(n with { Pending = new Request.Return(Guid.NewGuid(), m.SessionId, m.LastVersionId) });
+                return stop => Send(notes.Pending!, stop);
+
+            case NextStep.AcceptTakeover:
+                return async stop =>
+                {
+                    var fresh = await Fetch(stop);
+                    if (fresh?.Hosting?.SessionId == n.SessionId) return new(x => x, fresh);
+                    var who = fresh?.Hosting is { } hosting ? $"{NameOf(hosting.Host)} has taken over this world."
+                        : fresh is null ? "You no longer have access to this world."
+                        : "You are no longer hosting this world.";
+                    return new(x => x with { SessionId = null, HandBack = false, Wanted = null, Incoming = null }, fresh, fresh is null, who);
+                };
+
+            case NextStep.MoveOut:
+                Save(n = n with { Step = FileStep.MovingOut });
+                return _ =>
+                {
+                    var (placed, source) = (n.Placed!, InGame(n.Placed!.FileName));
+                    try
+                    {
+                        parts.Files.MoveOut(source, LibraryFile, placed.Hash);
+                    }
+                    catch (UnexpectedFileException) when (File.Exists(source))
+                    {
+                        // It changed at the last moment. Look at it like at any other new save.
+                        return Task.FromResult(new StepDone(x => x with { Step = FileStep.None }));
+                    }
+                    catch (UnexpectedFileException)
+                    {
+                        return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, Placed = null, Run = null },
+                            Message: "The save was removed from the game folder. The group has everything that was uploaded."));
+                    }
+                    var copy = new LibraryCopy(n.BasedOn!.Value, placed.FileName, placed.Hash, placed.Info, parts.Watch.InstalledBuild ?? "", placed.Stamp.ModifiedAt, Now);
+                    return Task.FromResult(new StepDone(x => x with { Step = FileStep.None, Placed = null, Run = null, Library = copy }));
+                };
+
+            default: return null;
+        }
+    }
+
+    void Tell(double part) => self!.Tell(new Progressed(part));
+    readonly IActorRef self = Context.Self;
+
+    /// <returns>Null when the player has no access any more.</returns>
+    async Task<World?> Fetch(CancellationToken stop)
+    {
+        try
+        {
+            return (await parts.Api.Worlds(notes.GroupId, stop)).Find(w => w.Id == notes.WorldId);
+        }
+        catch (RefusedException e) when (e.Is("NotFound"))
+        {
+            return null;
+        }
+    }
+
+    async Task<StepDone> Send(Request request, CancellationToken stop)
+    {
+        var (group, id, api) = (notes.GroupId, notes.WorldId, parts.Api);
+        try
+        {
+            Func<Notes, Notes> change;
+            switch (request)
+            {
+                case Request.Take r:
+                    change = Took(r.SessionId, await api.Host(group, id, new(r.RequestId, r.SessionId), stop));
+                    break;
+                case Request.Replace r:
+                    change = Took(r.SessionId, await api.TakeOver(group, id, new(r.RequestId, r.ExpectedSessionId, r.SessionId), stop));
+                    break;
+                case Request.Return r:
+                    await api.HandBack(group, id, new(r.RequestId, r.SessionId, r.LastVersionId), stop);
+                    change = x => x with { Pending = null, SessionId = null, HandBack = false, Wanted = null, Incoming = null };
+                    break;
+                case Request.Push r:
+                    await api.Push(group, id, r.VersionId, new(r.RequestId, r.ExpectedHeadId), stop);
+                    change = x => x with { Pending = null, Choice = null };
+                    break;
+                default: throw new ArgumentOutOfRangeException(nameof(request));
+            }
+            var fresh = await Fetch(stop);
+            return new(change, fresh, fresh is null);
+        }
+        catch (RefusedException e) when (e.Problem.Status != 401)
+        {
+            var fresh = await Fetch(stop);
+            return new(x => (e.Problem.Code, x.Choice) switch
+            {
+                (nameof(RefusalCode.HeadMoved), { } choice) when request is Request.Push =>
+                    x with { Pending = null, Choice = choice with { SeenHeadId = e.Problem.HeadId ?? choice.SeenHeadId } },
+                (nameof(RefusalCode.VersionNotFound) or nameof(RefusalCode.NotASideCopy), _) when request is Request.Push => x with { Pending = null, Choice = null },
+                _ => x with { Pending = null, HandBack = false },
+            }, fresh, fresh is null, e.Problem.Host is { } host ? $"{e.Problem.Title} ({NameOf(host)})" : e.Problem.Title);
+        }
+    }
+
+    static Func<Notes, Notes> Took(Guid session, Done done) => x => x with
+    {
+        Pending = null,
+        SessionId = done.SessionId ?? session,
+        BasedOn = done.HeadId,
+        Wanted = done.HeadId,
+        Incoming = null,
+        PlaceInOlderGame = false,
+        HandBack = false,
+    };
+
+    async Task<StepDone> Upload(Outgoing save, CancellationToken stop)
+    {
+        var (n, api, path) = (notes, parts.Api, Outbox(save.File));
+        var entry = Transfers.Describe(path, parts.Game.Rules.SharedFileName(save.Info));
+        if (entry.Sha256 != save.Hash) throw new UnexpectedFileException("The copy of your save is damaged. The original is still in the game folder.");
+        var version = new VersionUpload(save.VersionId, save.RunId, save.GameBuild, [entry], save.BasedOn, save.Info.Progress);
+        try
+        {
+            await parts.Transfers.Upload(api, n.GroupId, path, entry, Tell, stop);
+            if (save.AsSideCopy) await api.CommitSideCopy(n.GroupId, n.WorldId, new(save.RequestId!.Value, version), stop);
+            else await api.CommitRun(n.GroupId, n.WorldId, new(save.RequestId!.Value, n.SessionId!.Value, version), stop);
+        }
+        catch (RefusedException e) when (e.Is("DataMissing"))
+        {
+            throw new ServerUnreachableException(e.Message, e);
+        }
+        catch (RefusedException e) when (e.Problem.Code is nameof(RefusalCode.NotHosting) or nameof(RefusalCode.HeadMoved)
+            or nameof(RefusalCode.VersionExists) or nameof(RefusalCode.RequestIdReused))
+        {
+            // Not stored. Decide again with what the server knows now.
+            var newId = e.Problem.Code is nameof(RefusalCode.VersionExists) or nameof(RefusalCode.RequestIdReused);
+            return new(x => x with
+            {
+                Queue = x.Queue.Replace(save, save with { RequestId = null, AsSideCopy = false, BasedOn = null, VersionId = newId ? Guid.NewGuid() : save.VersionId }),
+            }, await Fetch(stop));
+        }
+
+        var fresh = await Fetch(stop);
+        return new(x =>
+        {
+            var next = x with
+            {
+                Queue = x.Queue.RemoveAll(q => q.VersionId == save.VersionId),
+                BasedOn = save.VersionId,
+                // Another world was in the slot and the shared one is still to be placed again.
+                Wanted = x.Wanted is null ? null : save.VersionId,
+            };
+            return save.AsSideCopy
+                ? next with { SessionId = null, HandBack = false, Wanted = null, Incoming = null, Choice = new(save.VersionId, fresh?.Head.Id ?? x.Choice?.SeenHeadId ?? save.BasedOn!.Value) }
+                : next;
+        }, fresh, fresh is null, save.AsSideCopy ? "You were no longer hosting this world. Your progress is safe on the server as a side copy." : null);
+    }
+
+    void OnDone(StepDone m)
+    {
+        (stepRuns, progress, problem, pause, notBefore) = (false, null, null, FirstPause, default);
+        if (m.Fresh is not null) world = m.Fresh;
+        if (m.IsRemoved) (isRemoved, world) = (true, null);
+        if (m.Message is not null) message = m.Message;
+        Save(m.Change(notes));
+        RemoveLeftoversIfQuiet();
+        Go();
+    }
+
+    void RemoveLeftoversIfQuiet()
+    {
+        if (!lookRuns) RemoveLeftovers();
+    }
+
+    void Failed(Exception error)
+    {
+        progress = null;
+        problem = error switch
+        {
+            OperationCanceledException => null,
+            ServerUnreachableException e => e.Message,
+            RefusedException { Problem.Status: 401 } => "Sign in again. Your save is kept on this PC until then.",
+            RefusedException e => e.Message,
+            UnexpectedFileException e => e.Message,
+            _ when SaveFollower.IsDiskFull(error) => "The disk is full. Nothing was changed.",
+            IOException or UnauthorizedAccessException => $"A file could not be used: {error.Message}",
+            _ => $"Unexpected problem: {error.Message}",
+        };
+        notBefore = Now + pause;
+        pause = pause * 2 < LongestPause ? pause * 2 : LongestPause;
+        Show();
+    }
+
+    Phase CurrentPhase(bool isMine)
+    {
+        if (notes.Doubt is not null || askOlderGame || (notes.Choice is not null && notes.Pending is null && notes.Queue.IsEmpty) || (offerLibrary && !notes.IsActive))
+            return Phase.NeedsDecision;
+        if (Now < notBefore) return Phase.Problem;
+        if (notes.Step == FileStep.MovingOut) return Phase.MovingOut;
+        if (notes.Pending is Request.Take or Request.Replace) return Phase.Taking;
+        if (notes.HandBack || notes.Pending is Request.Return) return Phase.HandingBack;
+        if (isMine && notes.Placed is null) return notes.Incoming is null ? Phase.Downloading : Phase.Placing;
+        if (process is not null && notes.Placed is not null) return Phase.Playing;
+        if (!notes.Queue.IsEmpty || notes.Pending is not null) return Phase.Uploading;
+        return isMine ? isSettled ? Phase.Ready : Phase.Uploading : Phase.Idle;
+    }
+
+    void Show()
+    {
+        var isMine = notes.SessionId is not null;
+        var phase = CurrentPhase(isMine);
+        var question = notes.Doubt is not null ? Question.IsItTheSharedWorld
+            : askOlderGame ? Question.PlaceInOlderGame
+            : phase != Phase.NeedsDecision ? Question.None
+            : notes.Choice is not null ? Question.PushOrPull
+            : Question.OfferLibraryCopy;
+        var hint = isMine && notes.Placed is { } placed ? parts.Game.Rules.HowToLoad(placed.FileName, placed.Info, placed.Stamp.ModifiedAt) : null;
+        var status = new WorldStatus(notes.WorldId, notes.GroupId, world, phase, isMine, notes.Doubt?.Reason ?? problem ?? message ?? waitingFor ?? (isOldCopyBack ? $"An old copy of this world is back in the game folder ({notes.Library!.FileName}). It is not shared. You can delete it in the game." : null), hint, progress,
+            question, notes.Choice?.VersionId, !notes.Queue.IsEmpty || (notes.Placed is not null && !isSettled), isMine ? live : null);
+        if (status == shown) return;
+        shown = status;
+        parts.Show(status);
+    }
+
+    void Report()
+    {
+        if (notes.SessionId is not { } session || !isOnline) return;
+        var activity = notes.Placed is null ? HostActivity.Preparing
+            : process is not null ? HostActivity.Playing
+            : !notes.Queue.IsEmpty || !isSettled || notes.Doubt is not null ? HostActivity.Uploading
+            : HostActivity.Idle;
+        var status = new HostStatus(notes.WorldId, session, activity, live.Players, live.LastSaveAt);
+        if (status == reported && Now - lastReport < ReportEvery) return;
+        (reported, lastReport) = (status, Now);
+        parts.Report(status);
+    }
+}

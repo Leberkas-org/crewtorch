@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Akka.Streams" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <ProjectReference Include="../Crewtorch.Core/Crewtorch.Core.csproj" />
+    <ProjectReference Include="../Crewtorch.Games/Crewtorch.Games.csproj" />
+    <ProjectReference Include="../Crewtorch.Protocol/Crewtorch.Protocol.csproj" />
+    <InternalsVisibleTo Include="Crewtorch.Client.Tests" />
+  </ItemGroup>
+</Project>

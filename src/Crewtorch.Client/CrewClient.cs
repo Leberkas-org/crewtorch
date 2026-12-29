@@ -1,0 +1,183 @@
+using System.Collections.Immutable;
+using System.Runtime.Versioning;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Akka.Actor;
+using Akka.Configuration;
+using Akka.Streams;
+using Crewtorch.Client.Files;
+using Crewtorch.Client.Server;
+using Crewtorch.Client.Worlds;
+using Crewtorch.Core;
+using Crewtorch.Games;
+using Crewtorch.Protocol;
+
+namespace Crewtorch.Client;
+
+/// <param name="Token">Encrypted for the Windows user.</param>
+public sealed record Account(string Server, string SteamId, string Token);
+
+public sealed record Settings(bool UploadOnlyAtEnd = false);
+
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]
+[JsonSerializable(typeof(Account))]
+[JsonSerializable(typeof(Settings))]
+sealed partial class ClientJson : JsonSerializerContext;
+
+/// <summary>The folder where the app keeps its notes and copies. Only one app can use it at a time.</summary>
+public sealed class ClientFolder : IDisposable
+{
+    readonly FileStream claim;
+    readonly JsonFile<Account> account;
+    readonly JsonFile<Settings> settings;
+
+    /// <exception cref="IOException">Another app is using the folder.</exception>
+    public ClientFolder(string root)
+    {
+        Root = Directory.CreateDirectory(root).FullName;
+        claim = new(Path.Combine(root, "in-use"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        account = new(Path.Combine(root, "account.json"), ClientJson.Default.Account);
+        settings = new(Path.Combine(root, "settings.json"), ClientJson.Default.Settings);
+    }
+
+    /// <summary>Not in the folder of the installed app, because uninstalling removes that one.</summary>
+    public static string Default => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrewtorchData");
+
+    public string Root { get; }
+    public string WorldFolder(Guid world) => Path.Combine(Root, "worlds", world.ToString());
+
+    public Settings Settings
+    {
+        get => settings.Read() ?? new();
+        set => settings.Write(value);
+    }
+
+    [SupportedOSPlatform("windows")]
+    public (Uri Server, SteamId Player, string Token)? SignedIn()
+    {
+        if (account.Read() is not { } saved) return null;
+        try
+        {
+            var token = ProtectedData.Unprotect(Convert.FromBase64String(saved.Token), null, DataProtectionScope.CurrentUser);
+            return (new(saved.Server), new(ulong.Parse(saved.SteamId, System.Globalization.CultureInfo.InvariantCulture)), Encoding.UTF8.GetString(token));
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException)
+        {
+            return null; // Copied from another PC or Windows user.
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    public void Remember(Uri server, SignedIn signedIn) => account.Write(new(server.ToString(), signedIn.SteamId,
+        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(signedIn.Token), null, DataProtectionScope.CurrentUser))));
+
+    public void ForgetAccount()
+    {
+        SaveFiles.Forget(account.Path);
+        SaveFiles.Forget(account.Path + ".bak");
+    }
+
+    /// <returns>Without notes when they are damaged. Then nothing of that world may be touched.</returns>
+    public IEnumerable<(Guid World, Notes? Notes)> AllNotes()
+    {
+        var worlds = Path.Combine(Root, "worlds");
+        if (!Directory.Exists(worlds)) yield break;
+        foreach (var folder in Directory.EnumerateDirectories(worlds))
+        {
+            if (!Guid.TryParse(Path.GetFileName(folder), out var world)) continue;
+            Notes? notes;
+            try
+            {
+                notes = SharedWorldActor.NotesIn(folder).Read();
+                if (notes is null) continue;
+            }
+            catch (InvalidDataException)
+            {
+                notes = null;
+            }
+            yield return (world, notes);
+        }
+    }
+
+    public void Dispose() => claim.Dispose();
+}
+
+/// <summary>Everything the player sees. A new one is made for every change.</summary>
+public sealed record ClientState(
+    bool IsOnline, string? Problem, ImmutableList<Group> Groups, ImmutableDictionary<Guid, WorldStatus> Worlds, bool HasSnapshot = false)
+{
+    public static readonly ClientState Start = new(false, null, [], ImmutableDictionary<Guid, WorldStatus>.Empty);
+}
+
+/// <summary>The connection to one server and the shared worlds of one player.</summary>
+public sealed class CrewClient : IAsyncDisposable
+{
+    readonly ActorSystem system;
+    readonly IActorRef server;
+    readonly CancellationTokenSource stopping = new();
+    readonly Task line;
+    readonly Func<Game, IGameWatch> watchFor;
+    ClientState state = ClientState.Start;
+
+    public CrewClient(ClientFolder folder, ServerApi api, SteamId player, TimeProvider? clock = null, Func<Game, IGameWatch>? watch = null,
+        Func<string, Game?>? games = null, SaveFiles? files = null, Func<Uri, CancellationToken, Task<System.Net.WebSockets.WebSocket>>? connector = null, TimeSpan? lookEvery = null)
+    {
+        (Api, Player) = (api, player);
+        var time = clock ?? TimeProvider.System;
+        system = ActorSystem.Create("crewtorch", ConfigurationFactory.ParseString("akka { loglevel = WARNING, stdout-loglevel = WARNING, coordinated-shutdown.run-by-clr-shutdown-hook = off }"));
+        watchFor = watch ?? (game => new GameWatch(game, time));
+        LiveLine? live = null;
+        var parts = new ServerParts(api, player, new Transfers(system.Materializer()), files ?? new(), time,
+            watchFor, games ?? Game.Find, message => live!.Send(message), Publish, lookEvery ?? TimeSpan.FromSeconds(1));
+        server = system.ActorOf(Props.Create(() => new ServerActor(folder, parts)), "server");
+        live = new(api, message => server.Tell(message), (online, why) => server.Tell(new ServerActor.Line(online, why)), time) { Connector = connector };
+        line = live.Run(stopping.Token);
+    }
+
+    public ServerApi Api { get; }
+    public SteamId Player { get; }
+    public ClientState State => Volatile.Read(ref state);
+
+    /// <summary>Raised on any thread.</summary>
+    public event Action<ClientState>? Changed;
+
+    void Publish(ClientState next)
+    {
+        Volatile.Write(ref state, next);
+        Changed?.Invoke(next);
+    }
+
+    /// <returns>Null, or why it is not possible.</returns>
+    public async Task<string?> Ask(Guid world, Wish wish) =>
+        (await server.Ask<SharedWorldActor.Answer>(new ServerActor.ForWorld(world, new SharedWorldActor.Ask(wish)), TimeSpan.FromSeconds(30))).Problem;
+
+    /// <summary>Uploads a copy of a private save as a new shared world. The original stays where it is.</summary>
+    public async Task<World> AddWorld(Guid group, string name, Game game, FoundSave save, Action<double> progress, CancellationToken stop)
+    {
+        var copy = Path.Combine(Path.GetTempPath(), $"crewtorch-{Guid.NewGuid():N}.save");
+        try
+        {
+            if (SaveFiles.CopyUnchanged(save.Path, copy) is null || game.Read(copy) is not { } info)
+                throw new UnexpectedFileException("The save is being changed right now. Close the game and try again.");
+            var entry = Transfers.Describe(copy, game.Rules.SharedFileName(info));
+            await new Transfers(system.Materializer()).Upload(Api, group, copy, entry, progress, stop);
+            var build = watchFor(game).InstalledBuild ?? "";
+            return await Api.AddWorld(group, new(Guid.NewGuid(), Guid.NewGuid(), name, game.Id,
+                new(Guid.NewGuid(), Guid.NewGuid(), build, [entry], Progress: info.Progress)), stop);
+        }
+        finally
+        {
+            SaveFiles.Forget(copy);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await stopping.CancelAsync();
+        await line;
+        await system.Terminate();
+        stopping.Dispose();
+    }
+}
