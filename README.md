@@ -3,6 +3,10 @@
   <img src="docs/brand/logo-on-light.svg" alt="Crewtorch" height="72">
 </picture>
 
+[![CI](https://github.com/Leberkas-org/crewtorch/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Leberkas-org/crewtorch/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Leberkas-org/crewtorch?include_prereleases)](https://github.com/Leberkas-org/crewtorch/releases)
+[![Licence](https://img.shields.io/badge/licence-AGPL--3.0-blue)](LICENSE)
+
 Share a co-op save with your friends, so that anybody can host the next evening.
 
 - See who is hosting, and take over when they are done.
