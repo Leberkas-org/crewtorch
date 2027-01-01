@@ -1,21 +1,64 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
-             x:Class="Crewtorch.Desktop.App" Name="Crewtorch" RequestedThemeVariant="Light">
+             x:Class="Crewtorch.Desktop.App" Name="Crewtorch" RequestedThemeVariant="Default">
   <Application.Resources>
-    <Color x:Key="SystemAccentColor">#0D2028</Color>
-    <Color x:Key="SystemAccentColorDark1">#16323D</Color>
-    <Color x:Key="SystemAccentColorLight1">#16323D</Color>
-    <SolidColorBrush x:Key="Ink" Color="#0D2028" />
-    <SolidColorBrush x:Key="Deep" Color="#16323D" />
-    <SolidColorBrush x:Key="Steel" Color="#4F6972" />
-    <SolidColorBrush x:Key="Line" Color="#C9D8D6" />
-    <SolidColorBrush x:Key="Bone" Color="#E6F0EE" />
-    <SolidColorBrush x:Key="Paper" Color="#F7FAF9" />
-    <SolidColorBrush x:Key="Ember" Color="#FFB627" />
-    <SolidColorBrush x:Key="Stop" Color="#A3261B" />
-    <FontFamily x:Key="Head">Bahnschrift, Segoe UI, Inter</FontFamily>
-    <StreamGeometry x:Key="Flame">M50 12C55 30 77 41 77 63A27 27 0 0 1 23 63C23 50 32 44 35 32C40 37 43 41 45 46C51 37 51 24 50 12Z</StreamGeometry>
-    <StreamGeometry x:Key="Heart">M51 50C54 59 63 63 63 73A13 13 0 0 1 37 73C37 64 47 60 51 50Z</StreamGeometry>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <!-- The light look. The theme looks up its own colors under this key. -->
+        <ResourceDictionary x:Key="Default">
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+          <Color x:Key="SystemAccentColor">#0D2028</Color>
+          <Color x:Key="SystemAccentColorDark1">#16323D</Color>
+          <Color x:Key="SystemAccentColorLight1">#16323D</Color>
+          <SolidColorBrush x:Key="Ink" Color="#0D2028" />
+          <SolidColorBrush x:Key="Paper" Color="#F7FAF9" />
+          <SolidColorBrush x:Key="Card" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Bone" Color="#E6F0EE" />
+          <SolidColorBrush x:Key="Line" Color="#C9D8D6" />
+          <SolidColorBrush x:Key="Steel" Color="#4F6972" />
+          <SolidColorBrush x:Key="Stop" Color="#A3261B" />
+          <SolidColorBrush x:Key="Strong" Color="#0D2028" />
+          <SolidColorBrush x:Key="StrongHover" Color="#16323D" />
+          <SolidColorBrush x:Key="OnStrong" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="Rail" Color="#0D2028" />
+          <SolidColorBrush x:Key="RailHere" Color="#E6F0EE" />
+          <SolidColorBrush x:Key="RailHereText" Color="#0D2028" />
+          <SolidColorBrush x:Key="Notice" Color="#FFF5DD" />
+          <SolidColorBrush x:Key="Marked" Color="#FFDC8F" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#1A303A" />
+          <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#1A303A" />
+          <Color x:Key="SystemAccentColor">#3E8A90</Color>
+          <Color x:Key="SystemAccentColorDark1">#357A80</Color>
+          <Color x:Key="SystemAccentColorLight1">#4B9BA1</Color>
+          <SolidColorBrush x:Key="Ink" Color="#E6F0EE" />
+          <SolidColorBrush x:Key="Paper" Color="#11222A" />
+          <SolidColorBrush x:Key="Card" Color="#1A303A" />
+          <SolidColorBrush x:Key="Bone" Color="#24404B" />
+          <SolidColorBrush x:Key="Line" Color="#35535F" />
+          <SolidColorBrush x:Key="Steel" Color="#A3BAC0" />
+          <SolidColorBrush x:Key="Stop" Color="#FF9A8C" />
+          <SolidColorBrush x:Key="Strong" Color="#E6F0EE" />
+          <SolidColorBrush x:Key="StrongHover" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="OnStrong" Color="#0D2028" />
+          <SolidColorBrush x:Key="Rail" Color="#0A171D" />
+          <SolidColorBrush x:Key="RailHere" Color="#24404B" />
+          <SolidColorBrush x:Key="RailHereText" Color="#E6F0EE" />
+          <SolidColorBrush x:Key="Notice" Color="#3B3015" />
+          <SolidColorBrush x:Key="Marked" Color="#FFB627" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <!-- The same in both looks. -->
+      <SolidColorBrush x:Key="Night" Color="#0D2028" />
+      <SolidColorBrush x:Key="Deep" Color="#16323D" />
+      <SolidColorBrush x:Key="Snow" Color="#E6F0EE" />
+      <SolidColorBrush x:Key="Ember" Color="#FFB627" />
+      <FontFamily x:Key="Head">Bahnschrift, Segoe UI, Inter</FontFamily>
+      <StreamGeometry x:Key="Flame">M50 12C55 30 77 41 77 63A27 27 0 0 1 23 63C23 50 32 44 35 32C40 37 43 41 45 46C51 37 51 24 50 12Z</StreamGeometry>
+      <StreamGeometry x:Key="Heart">M51 50C54 59 63 63 63 73A13 13 0 0 1 37 73C37 64 47 60 51 50Z</StreamGeometry>
+    </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>
     <FluentTheme />
@@ -27,6 +70,9 @@
     <DataTemplate DataType="m:WorldPageModel"><v:WorldView /></DataTemplate>
     <DataTemplate DataType="m:ShareModel"><v:ShareView /></DataTemplate>
     <DataTemplate DataType="m:CrewsModel"><v:CrewsView /></DataTemplate>
+    <DataTemplate DataType="m:CrewModel"><v:CrewView /></DataTemplate>
+    <DataTemplate DataType="m:InviteModel"><v:InviteView /></DataTemplate>
+    <DataTemplate DataType="m:RenameCrewModel"><v:RenameCrewView /></DataTemplate>
     <DataTemplate DataType="m:SettingsModel"><v:SettingsView /></DataTemplate>
     <DataTemplate DataType="m:JoinModel"><v:JoinView /></DataTemplate>
     <DataTemplate DataType="m:ActModel">

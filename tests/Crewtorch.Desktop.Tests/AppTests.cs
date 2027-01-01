@@ -4,7 +4,9 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Crewtorch.Client.Files;
@@ -264,18 +266,19 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
     public Task Admin_manages_the_crew() => With(anna, async app =>
     {
         await app.Click("Crew");
-        var crew = ((CrewsModel)app.Model.Page).Crews.Single();
+        var crew = ((CrewsModel)app.Model.Page).Crew!;
         Assert.Equal(["Anna (you)", "Ben", "Cleo"], crew.Members.Select(m => m.Name).Order());
         app.Window.Shoot("crew");
-        await app.Click("Create invite link");
-        Assert.StartsWith("https://crew.example/invite#", crew.InviteLink);
-        Assert.Equal("Dave", (await (await server.SignIn(76561198000000005, "Dave")).Post<Group>("/v1/invites/use", new UseInvite(crew.InviteLink![(crew.InviteLink!.IndexOf('#') + 1)..]))).Members.Single(m => m.Player.DisplayName == "Dave").Player.DisplayName);
+        await app.Click("Invite a friend");
+        var link = ((InviteModel)app.Model.Question!.Form!).Link;
+        await app.Click("Close");
+        Assert.Equal("Dave", (await (await server.SignIn(76561198000000005, "Dave")).Post<Group>("/v1/invites/use", new UseInvite(link[(link.IndexOf('#') + 1)..]))).Members.Single(m => m.Player.DisplayName == "Dave").Player.DisplayName);
         await app.Until(() => crew.Members.Count == 4, "Dave is in");
 
         MemberRow Row(string name) => crew.Members.Single(m => m.Name == name);
         async Task Do(string name, string act) => await Row(name).Acts.Single(a => a.Label == act).Command.ExecuteAsync(null);
         await Do("Ben", "Make admin");
-        await app.Until(() => Row("Ben").Role == "Admin", "Ben is an admin");
+        await app.Until(() => Row("Ben").IsAdmin, "Ben is an admin");
         await Do("Cleo", "Remove");
         Assert.Equal("Remove Cleo from the crew?", app.Model.Question!.Title);
         await Task.Delay(100);
@@ -295,27 +298,18 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
     public Task Member_sees_no_admin_actions() => With(ben, async app =>
     {
         await app.Click("Crew");
-        var crew = ((CrewsModel)app.Model.Page).Crews.Single();
+        var crew = ((CrewsModel)app.Model.Page).Crew!;
         Assert.False(crew.IsAdmin);
-        Assert.Null(app.Window.Button("Create invite link"));
-        Assert.Equal(["Leave crew"], crew.Members.SelectMany(m => m.Acts).Select(a => a.Label));
-        await app.Click("Leave crew");
+        Assert.Null(app.Window.Button("Invite a friend"));
+        Assert.Empty(crew.Members.SelectMany(m => m.Acts));
+        Assert.Equal(["Leave crew"], crew.Acts.Select(a => a.Label));
+        await crew.Acts[0].Command.ExecuteAsync(null);
         await app.Click("Leave crew");
         await app.Until(() => app.Model.State.Groups.IsEmpty && !app.Model.Worlds.Any(), "left");
         await app.Click("Saves");
         Assert.Contains("You are not in a crew yet", app.Window.Shown());
         app.Window.Shoot("no-crew");
         Assert.Null(app.Window.Button("Create crew")); // This server lets only its owner do it.
-    });
-
-    [Fact]
-    public Task Owner_of_the_server_creates_a_crew() => With(anna, async app =>
-    {
-        await app.Click("Crew");
-        await app.Until(() => app.Window.Button("Create crew") is not null, "may create a crew");
-        ((CrewsModel)app.Model.Page).Join.Name = "Night shift";
-        await app.Click("Create crew");
-        await app.Until(() => app.Model.State.Groups.Any(g => g.Name == "Night shift"), "new crew");
     });
 
     [Fact]
@@ -333,6 +327,66 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         await app.Until(() => app.Model.Page is SignInModel, "signed out");
         Assert.Equal(HttpStatusCode.Unauthorized, (await anna.Friend.Send(HttpMethod.Get, "/v1/me")).StatusCode);
     });
+
+    [Fact]
+    public Task Dark_look_is_used_at_once_and_after_a_restart() => With(anna, async app =>
+    {
+        Assert.Equal(ThemeVariant.Default, Application.Current!.RequestedThemeVariant); // The one of Windows.
+        await app.Click("Settings");
+        ((SettingsModel)app.Model.Page).Theme = 2;
+        Assert.Equal(ThemeVariant.Dark, app.Window.ActualThemeVariant);
+        await app.Stop();
+        app.Begin();
+        Assert.Equal(ThemeVariant.Dark, app.Window.ActualThemeVariant);
+        await app.Until(() => app.Model.Worlds.Any(w => w.World is not null), "connected");
+
+        foreach (var look in new[] { 2, 1 })
+        {
+            var settings = new SettingsModel(app.Model) { Theme = look };
+            app.Model.Go(settings);
+            await Task.Delay(150);
+            app.Window.Shoot($"look{look}-settings");
+            app.Model.Go(app.Model.Overview);
+            app.Window.Shoot($"look{look}-overview");
+            app.Model.OpenWorld(app.World);
+            await Task.Delay(150);
+            app.Window.Shoot($"look{look}-world");
+            app.Model.Go(new ShareModel(app.Model));
+            app.Window.Shoot($"look{look}-share");
+            var page = new CrewsModel(app.Model);
+            app.Model.Go(page);
+            await Task.Delay(150);
+            var more = app.Window.GetVisualDescendants().OfType<MoreButton>().First();
+            more.Flyout!.ShowAt(more);
+            app.Window.Shoot($"look{look}-crew");
+            more.Flyout.Hide();
+            await page.Crew!.Invite.Command.ExecuteAsync(null);
+            await Task.Delay(100);
+            var box = app.Window.GetVisualDescendants().OfType<TextBox>().First(b => b.IsEffectivelyVisible && b.IsReadOnly);
+            Assert.Equal(box.Text, box.SelectedText);
+            Assert.True(Contrast(box.SelectionBrush, box.SelectionForegroundBrush) > 4.5);
+            Assert.Equal(look == 2 ? "#ff3e8a90" : "#ff0d2028", Application.Current.FindResource(app.Window.ActualThemeVariant, "SystemAccentColor")!.ToString()!.ToLowerInvariant());
+            Assert.True(Contrast(app.Window.Background, app.Window.Foreground) > 7);
+            app.Window.Shoot($"look{look}-invite");
+            app.Model.CloseQuestion();
+            await app.Model.Try(() => throw new IOException("example"));
+            await page.Crew.Members[1].Acts[1].Command.ExecuteAsync(null);
+            app.Window.Shoot($"look{look}-remove");
+            app.Model.CloseQuestion();
+        }
+    });
+
+    static double Contrast(IBrush? one, IBrush? other)
+    {
+        static double Light(IBrush? brush)
+        {
+            var c = ((ISolidColorBrush)brush!).Color;
+            static double Part(byte value) => value / 255.0 is var v && v <= 0.04045 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+            return 0.2126 * Part(c.R) + 0.7152 * Part(c.G) + 0.0722 * Part(c.B);
+        }
+        var (a, b) = (Light(one), Light(other));
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+    }
 
     [Fact]
     public Task Shared_save_is_a_copy_of_the_private_one() => With(anna, async app =>
@@ -545,6 +599,19 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
             await app.Model.AskToDecide(world);
             Assert.True(app.Model.HasQuestion, question.ToString());
             app.Window.Shoot($"{language}-{question}");
+            Fits(app.Window);
+            ReachesEverything(app.Window);
+            app.Model.CloseQuestion();
+        }
+
+        app.Model.Go(new CrewsModel(app.Model));
+        var page = (CrewsModel)app.Model.Page;
+        await app.Until(() => page.Join.CanCreate, "may create a crew");
+        foreach (var (name, open) in new (string, ActModel)[] { ("invite", page.Crew!.Invite), ("join", page.Another), ("rename", page.Crew!.Acts[0]) })
+        {
+            await open.Command.ExecuteAsync(null);
+            Assert.NotNull(app.Model.Question?.Form);
+            app.Window.Shoot($"{language}-dialog-{name}");
             Fits(app.Window);
             ReachesEverything(app.Window);
             app.Model.CloseQuestion();

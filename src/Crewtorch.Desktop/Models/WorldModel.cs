@@ -7,7 +7,10 @@ using Crewtorch.Protocol;
 namespace Crewtorch.Desktop.Models;
 
 /// <summary>One friend in the row of the crew. The host holds the torch, and it is grey while the host is offline.</summary>
-public sealed record Mate(string Initial, string Name, bool HoldsTorch, bool IsGone);
+public sealed record Mate(string Initial, string Name, bool HoldsTorch, bool IsGone)
+{
+    public static string InitialOf(string name) => char.ConvertFromUtf32(char.ConvertToUtf32(name.PadRight(2), 0)).ToUpperInvariant();
+}
 
 /// <summary>One shared save. The same model is used on the overview and on its own page.</summary>
 public sealed class WorldModel : PageModel
@@ -70,7 +73,7 @@ public sealed class WorldModel : PageModel
             app.State.IsOnline, Game is not null || World is null, hasPlayed, app.Texts, app.Now);
         var host = hosting?.Host.SteamId;
         ImmutableList<Mate> crew = [.. (Group?.Members ?? []).Select(m => Face.NameOf(m.Player) is var name
-            ? new Mate(char.ConvertFromUtf32(char.ConvertToUtf32(name.PadRight(2), 0)).ToUpperInvariant(), name, m.Player.SteamId == host, hosting?.Activity == HostActivity.Offline) : null!)];
+            ? new Mate(Mate.InitialOf(name), name, m.Player.SteamId == host, hosting?.Activity == HostActivity.Offline) : null!)];
         // Buttons are only made again when they change, so that the one under the keyboard focus stays.
         if (face.Main != Face.Main || face.IsPossible != Face.IsPossible || Main is null) Main = Button(face.Main, Look.Main, face.IsPossible);
         if (face.Second != Face.Second) Second = Button(face.Second, Look.Normal, true);
@@ -135,6 +138,7 @@ public sealed class OverviewModel(AppModel app) : PageModel
         }).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)];
         // The same list again would only throw away the buttons and the keyboard focus.
         if (games.Count != Games.Count || games.Zip(Games).Any(p => p.First with { Worlds = [] } != p.Second with { Worlds = [] } || !p.First.Worlds.SequenceEqual(p.Second.Worlds))) Games = games;
+        if (NeedsCrew) Join.Refresh();
         ShowAll();
     }
 }

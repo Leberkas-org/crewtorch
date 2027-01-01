@@ -5,7 +5,7 @@
     <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
     <ItemsControl.ItemTemplate>
       <DataTemplate x:DataType="m:Mate">
-        <Panel Width="40" Height="58" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
+        <Panel Width="40" MinHeight="40" Classes="place" Classes.lit="{Binding HoldsTorch}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
           <v:Torch Width="22" Height="24" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="6,0,0,0" IsVisible="{Binding HoldsTorch}" Classes.gone="{Binding IsGone}" />
           <Border Width="34" Height="34" CornerRadius="17" VerticalAlignment="Bottom" HorizontalAlignment="Left" Classes="mate" Classes.holds="{Binding HoldsTorch}">
             <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource Head}" FontWeight="SemiBold" FontSize="14" />
@@ -15,9 +15,7 @@
     </ItemsControl.ItemTemplate>
   </ItemsControl>
   <UserControl.Styles>
-    <Style Selector="Border.mate"><Setter Property="Background" Value="{StaticResource Bone}" /><Setter Property="BorderBrush" Value="{StaticResource Line}" /><Setter Property="BorderThickness" Value="1.5" /></Style>
-    <Style Selector="Border.holds"><Setter Property="Background" Value="{StaticResource Ink}" /><Setter Property="BorderBrush" Value="{StaticResource Ink}" /></Style>
-    <Style Selector="Border.holds TextBlock"><Setter Property="Foreground" Value="White" /></Style>
-    <Style Selector="v|Torch.gone"><Setter Property="Opacity" Value="0.35" /></Style>
+    <!-- Room for the torch only while somebody holds it. -->
+    <Style Selector="Panel.lit"><Setter Property="Height" Value="58" /></Style>
   </UserControl.Styles>
 </UserControl>

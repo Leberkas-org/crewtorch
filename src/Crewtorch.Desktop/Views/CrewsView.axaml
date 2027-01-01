@@ -1,36 +1,13 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
              x:Class="Crewtorch.Desktop.Views.CrewsView" x:DataType="m:CrewsModel">
-  <StackPanel Spacing="8">
-    <TextBlock Classes="h1" Text="{c:T crew}" />
-    <ItemsControl ItemsSource="{Binding Crews}">
-      <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="m:CrewModel">
-          <StackPanel Margin="0,14,0,20" Spacing="8">
-            <DockPanel><ContentControl DockPanel.Dock="Right" Content="{Binding Invite}" IsVisible="{Binding IsAdmin}" /><TextBlock Classes="h2" VerticalAlignment="Center" Text="{Binding Name}" /></DockPanel>
-            <StackPanel IsVisible="{Binding InviteLink, Converter={x:Static ObjectConverters.IsNotNull}}" Spacing="4">
-              <TextBox IsReadOnly="True" Text="{Binding InviteLink, Mode=OneWay}" AutomationProperties.Name="{c:T inviteLink}" /><TextBlock Classes="small" Text="{c:T copied}" /><TextBlock Classes="muted small" Text="{c:T inviteText}" />
-            </StackPanel>
-            <TextBlock Classes="muted small" Text="{Binding Storage}" />
-            <ItemsControl ItemsSource="{Binding Members}" Grid.IsSharedSizeScope="True">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="m:MemberRow">
-                  <Border Classes="line"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="110" /><ColumnDefinition Width="Auto" SharedSizeGroup="Acts" /></Grid.ColumnDefinitions>
-                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Role}" VerticalAlignment="Center" />
-                    <ItemsControl Grid.Column="2" Classes="links" HorizontalAlignment="Right" ItemsSource="{Binding Acts}"><ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel></ItemsControl>
-                  </Grid></Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <StackPanel Classes="field" IsVisible="{Binding IsAdmin}">
-              <Label Content="{c:T bySteamId}" Target="IdBox" Padding="0" />
-              <DockPanel><ContentControl DockPanel.Dock="Right" Margin="10,0,0,0" Content="{Binding Add}" /><TextBox x:Name="IdBox" PlaceholderText="7656119…" Text="{Binding SteamId}" /></DockPanel>
-            </StackPanel>
-          </StackPanel>
-        </DataTemplate>
-      </ItemsControl.ItemTemplate>
-    </ItemsControl>
-    <TextBlock Classes="h2" Text="{c:T anotherCrew}" />
-    <ContentControl Content="{Binding Join}" />
-  </StackPanel>
+  <Panel>
+    <TextBlock Classes="h1" Text="{c:T crew}" IsVisible="{Binding IsLoading}" />
+    <v:NoCrewView DataContext="{Binding Join}" IsVisible="{Binding $parent[v:CrewsView].((m:CrewsModel)DataContext).NeedsCrew}" />
+    <Panel IsVisible="{Binding HasCrew}" VerticalAlignment="Top">
+      <ContentControl Content="{Binding Crew}" />
+      <!-- Beside the storage, which is the last thing of the crew. -->
+      <ContentControl Classes="links" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,0" Content="{Binding Another}" />
+    </Panel>
+  </Panel>
 </UserControl>

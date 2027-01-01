@@ -59,6 +59,8 @@ public sealed class ServerApi : IDisposable
     public Task<ImmutableList<Group>> Groups(CancellationToken stop = default) => Get("/v1/groups", ProtocolJson.Default.ImmutableListGroup, stop);
     public Task<Group> CreateGroup(string name, CancellationToken stop = default) =>
         Post("/v1/groups", new CreateGroup(name), ProtocolJson.Default.CreateGroup, ProtocolJson.Default.Group, stop);
+    public Task<Group> RenameGroup(Guid group, string name, CancellationToken stop = default) =>
+        Send(HttpMethod.Put, $"/v1/groups/{group}", new CreateGroup(name), ProtocolJson.Default.CreateGroup, ProtocolJson.Default.Group, stop);
     public Task<Group> AddMember(Guid group, string steamId, CancellationToken stop = default) =>
         Post($"/v1/groups/{group}/members", new AddMember(steamId), ProtocolJson.Default.AddMember, ProtocolJson.Default.Group, stop);
     public Task<Group> SetRole(Guid group, string steamId, bool isAdmin, CancellationToken stop = default) =>

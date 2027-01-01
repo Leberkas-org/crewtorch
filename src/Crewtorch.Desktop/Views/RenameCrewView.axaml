@@ -1,0 +1,8 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.Views.RenameCrewView" x:DataType="m:RenameCrewModel">
+  <StackPanel Classes="field">
+    <TextBox Text="{Binding Name}" MaxLength="100" AutomationProperties.Name="{c:T nameOfCrew}" />
+    <TextBlock Classes="wrong small" Text="{Binding Wrong}" IsVisible="{Binding Wrong, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive" />
+  </StackPanel>
+</UserControl>

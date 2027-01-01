@@ -30,6 +30,7 @@ public sealed class AppModel : PageModel
     ClientState last = ClientState.Start;
     Snapshot? lastKnown;
     int updating;
+    Guid? shownCrew;
     string? readyUpdate;
     bool isLookingForUpdate, hasAskedForUpdate;
 
@@ -70,7 +71,11 @@ public sealed class AppModel : PageModel
 
     public bool HasRail => Page is not SignInModel;
     public bool IsOnOverview => Page is OverviewModel or WorldPageModel or ShareModel;
-    public bool IsOnCrew => Page is CrewsModel;
+    public bool IsOnCrew => Page is CrewsModel && CrewLinks.IsEmpty;
+
+    /// <summary>The crews in the side menu. A single crew needs no entry of its own.</summary>
+    public ImmutableList<CrewLink> CrewLinks { get; private set; } = [];
+
     public bool IsOnSettings => Page is SettingsModel;
     public bool IsOnline => State.IsOnline;
     public bool NeedsSignIn => State.Problem?.Text == Say.SignInAgain;
@@ -82,6 +87,7 @@ public sealed class AppModel : PageModel
     /// <summary>Raised on the UI thread.</summary>
     public event Action<Toast>? Tell;
     public event Action? LanguageChanged;
+    public event Action? ThemeChanged;
     public event Action? ShowWindow;
 
     /// <summary>The app should end now.</summary>
@@ -103,7 +109,7 @@ public sealed class AppModel : PageModel
     {
         CloseNotice = new(Texts["close"], () => { Notice = null; ShowAll(); });
         ShowOverview = new(Texts["worlds"], () => Go(Overview));
-        ShowCrew = new(Texts["crew"], () => Go(new CrewsModel(this)));
+        ShowCrew = new(Texts["crew"], () => Go(new CrewsModel(this, shownCrew)));
         ShowSettings = new(Texts["settings"], () => Go(new SettingsModel(this)));
         SignInAgain = new(Texts["steam"], async () =>
         {
@@ -129,6 +135,7 @@ public sealed class AppModel : PageModel
         (Client, lastKnown) = (null, null);
         (State, last) = (ClientState.Start, ClientState.Start);
         worlds.Clear();
+        (shownCrew, CrewLinks) = (null, []);
         questions.Clear();
         Question = null;
         await client.DisposeAsync();
@@ -192,7 +199,18 @@ public sealed class AppModel : PageModel
     {
         Overview.Refresh();
         if (Page != Overview) Page.Refresh();
+        LinkCrews();
         ShowAll();
+    }
+
+    void LinkCrews()
+    {
+        var here = (Page as CrewsModel)?.Crew?.Id;
+        shownCrew = here ?? shownCrew;
+        // The entries stay the same objects, so that the one under the keyboard focus stays too.
+        ImmutableList<CrewLink> links = State.Groups.Count < 2 ? [] : [.. State.Groups.Select(g => CrewLinks.Find(l => l.Id == g.Id) ?? new(this, g.Id))];
+        foreach (var link in links) link.Show(State.Groups.Find(g => g.Id == link.Id)!.Name, link.Id == here);
+        if (!links.SequenceEqual(CrewLinks)) CrewLinks = links;
     }
 
     /// <summary>Time has passed, so "4 minutes ago" is no longer right.</summary>
@@ -206,6 +224,7 @@ public sealed class AppModel : PageModel
     {
         (Page, Notice) = (page, null);
         page.Refresh();
+        LinkCrews();
         ShowAll();
     }
 
@@ -238,6 +257,13 @@ public sealed class AppModel : PageModel
         LanguageChanged?.Invoke();
     }
 
+    /// <param name="theme">"light" or "dark", or null for the look of Windows.</param>
+    public void Paint(string? theme)
+    {
+        Settings = Settings with { Theme = theme };
+        ThemeChanged?.Invoke();
+    }
+
     public void Ask(QuestionModel? question)
     {
         if (question is null || Question?.Key == question.Key || questions.Any(q => q.Key == question.Key)) return;
@@ -252,6 +278,12 @@ public sealed class AppModel : PageModel
         ShowAll();
     }
 
+    /// <summary>A form is done. By now another question may be open.</summary>
+    public void CloseForm(PageModel form)
+    {
+        if (Question?.Form == form) CloseQuestion();
+    }
+
     public Task AskToDecide(WorldModel world) => Try(async () => Ask(await Questions.Open(this, world)));
 
     /// <summary>Passes a wish on to the client. An open question stays when the wish is not possible.</summary>
@@ -264,6 +296,13 @@ public sealed class AppModel : PageModel
             if (await client.Ask(world.Id, wish) is { } no) Show(no);
             else if (asked is not null && Question == asked) CloseQuestion();
         });
+    }
+
+    /// <summary>Something has worked that cannot be seen on the page.</summary>
+    public void Inform(string text)
+    {
+        Notice = text;
+        ShowAll();
     }
 
     void Show(Sentence sentence)
@@ -287,6 +326,13 @@ public sealed class AppModel : PageModel
             Show(sentence);
             return false;
         }
+    }
+
+    /// <returns>Null when it worked, or the reason for a form to show.</returns>
+    public async Task<string?> WhyNot(Func<Task> work)
+    {
+        try { await work(); return null; }
+        catch (Exception e) when (Explain(e) is { } sentence) { return Texts.Say(sentence); }
     }
 
     /// <summary>For things nobody has clicked on. Without a connection there is simply no answer.</summary>

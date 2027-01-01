@@ -97,43 +97,6 @@ public sealed class SignInModel : PageModel
     }
 }
 
-/// <summary>Join a crew or create one.</summary>
-public sealed class JoinModel : PageModel
-{
-    public JoinModel(AppModel app)
-    {
-        Join = new(app.Texts["join"], () => app.Try(async () =>
-        {
-            // Only the code counts. It belongs to the server the player is signed in to.
-            await app.Client!.Api.UseInvite(Link.Trim()[(Link.Trim().LastIndexOf('#') + 1)..]);
-            Link = "";
-            ShowAll();
-        }));
-        Create = new(app.Texts["createCrew"], () => app.Try(async () =>
-        {
-            await app.Client!.Api.CreateGroup(Name.Trim());
-            Name = "";
-            ShowAll();
-        }));
-        _ = FindRights(app);
-    }
-
-    /// <summary>Many servers let only their owner create crews.</summary>
-    public bool CanCreate { get; private set; }
-
-    async Task FindRights(AppModel app)
-    {
-        if (app.Client is not { } client || await app.Quietly(() => client.Api.Me()) is not { CanCreateGroups: true }) return;
-        CanCreate = true;
-        ShowAll();
-    }
-
-    public string Link { get; set; } = "";
-    public string Name { get; set; } = "";
-    public ActModel Join { get; }
-    public ActModel Create { get; }
-}
-
 public sealed record SaveRow(FoundSave Save, string Name, string When, string Size);
 
 /// <summary>Share a copy of a private save.</summary>
@@ -206,82 +169,6 @@ public sealed class ShareModel : PageModel
     }
 }
 
-public sealed record MemberRow(string Name, string Role, IReadOnlyList<ActModel> Acts);
-
-public sealed class CrewModel : PageModel
-{
-    readonly AppModel app;
-
-    public CrewModel(AppModel app, Group group)
-    {
-        this.app = app;
-        Id = group.Id;
-        Invite = new(app.Texts["invite"], () => app.Try(async () =>
-        {
-            InviteLink = (await app.Client!.Api.Invite(Id)).Url;
-            await app.Copy(InviteLink);
-            ShowAll();
-        }));
-        Add = new(app.Texts["add"], () => app.Try(async () =>
-        {
-            await app.Client!.Api.AddMember(Id, SteamId.Trim());
-            SteamId = "";
-            ShowAll();
-        }));
-        Show(group);
-    }
-
-    public Guid Id { get; }
-    public string Name { get; private set; } = "";
-    public string Storage { get; private set; } = "";
-    public bool IsAdmin { get; private set; }
-    public ImmutableList<MemberRow> Members { get; private set; } = [];
-    public string? InviteLink { get; private set; }
-    public string SteamId { get; set; } = "";
-    public ActModel Invite { get; }
-    public ActModel Add { get; }
-
-    public void Show(Group group)
-    {
-        var (t, api) = (app.Texts, app.Client!.Api);
-        Name = group.Name;
-        Storage = t["storage", t.Size(group.UsedBytes), t.Size(group.LimitBytes)];
-        IsAdmin = group.Members.Exists(m => m.IsAdmin && m.Player.SteamId == app.PlayerText);
-        Members = [.. group.Members.Select(m =>
-        {
-            var (name, isMe) = (Face.NameOf(m.Player), m.Player.SteamId == app.PlayerText);
-            var acts = new List<ActModel>();
-            if (isMe)
-                acts.Add(new(t["leave"], () => app.Ask(Questions.Confirm(app, t["qLeave", group.Name], t["qLeaveText"], t["leave"], () => api.RemoveMember(Id, m.Player.SteamId)))));
-            else if (IsAdmin)
-            {
-                acts.Add(new(t[m.IsAdmin ? "makeMember" : "makeAdmin"], () => app.Try(() => api.SetRole(Id, m.Player.SteamId, !m.IsAdmin))));
-                acts.Add(new(t["remove"], () => app.Ask(Questions.Confirm(app, t["qRemove", name], t["qRemoveText", name], t["remove"], () => api.RemoveMember(Id, m.Player.SteamId))), Look.Danger));
-            }
-            return new MemberRow(isMe ? t["you", name] : name, t[m.IsAdmin ? "admin" : "member"], acts);
-        })];
-        ShowAll();
-    }
-}
-
-public sealed class CrewsModel(AppModel app) : PageModel
-{
-    ImmutableList<Group> shown = [];
-
-    public ImmutableList<CrewModel> Crews { get; private set; } = [];
-    public JoinModel Join { get; } = new(app);
-
-    public override void Refresh()
-    {
-        if (ReferenceEquals(shown, app.State.Groups)) return;
-        shown = app.State.Groups;
-        ImmutableList<CrewModel> crews = [.. shown.Select(g => Crews.Find(c => c.Id == g.Id) ?? new(app, g))];
-        foreach (var (crew, group) in crews.Zip(shown)) crew.Show(group);
-        if (!crews.SequenceEqual(Crews)) Crews = crews;
-        ShowAll();
-    }
-}
-
 public sealed record DeviceRow(string Name, string Note, ActModel Remove);
 
 public sealed class SettingsModel : PageModel
@@ -307,6 +194,13 @@ public sealed class SettingsModel : PageModel
     {
         get => app.Texts.Language == "de" ? 1 : 0;
         set { if (value >= 0 && value != Language) app.Speak(value == 1 ? "de" : "en"); }
+    }
+
+    public IReadOnlyList<string> Themes => [app.Texts["themeWindows"], app.Texts["themeLight"], app.Texts["themeDark"]];
+    public int Theme
+    {
+        get => Now.Theme switch { "light" => 1, "dark" => 2, _ => 0 };
+        set { if (value >= 0 && value != Theme) app.Paint(value switch { 1 => "light", 2 => "dark", _ => null }); }
     }
 
     public bool UploadEach { get => !Now.UploadOnlyAtEnd; set => Now = Now with { UploadOnlyAtEnd = !value }; }

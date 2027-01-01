@@ -2,7 +2,7 @@
              xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
              x:Class="Crewtorch.Desktop.Views.SignInView" x:DataType="m:SignInModel">
   <Grid ColumnDefinitions="38*,62*">
-    <Border Background="{StaticResource Ink}"><v:Logo MaxWidth="230" Margin="50" /></Border>
+    <Border Background="{DynamicResource Rail}"><v:Logo MaxWidth="230" Margin="50" /></Border>
     <Panel Grid.Column="1" Margin="56,40">
       <StackPanel VerticalAlignment="Center" Spacing="16" IsVisible="{Binding AsksAddress}">
         <TextBlock Classes="h1" Text="{c:T joinTitle}" />
@@ -10,7 +10,7 @@
         <StackPanel Classes="field">
           <Label Content="{c:T joinLabel}" Target="AddressBox" Padding="0" />
           <TextBox x:Name="AddressBox" Text="{Binding Address}" />
-          <TextBlock Text="{Binding Wrong}" Foreground="{StaticResource Stop}" IsVisible="{Binding Wrong, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive" />
+          <TextBlock Text="{Binding Wrong}" Foreground="{DynamicResource Stop}" IsVisible="{Binding Wrong, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive" />
         </StackPanel>
         <ContentControl Content="{Binding SignIn}" />
       </StackPanel>

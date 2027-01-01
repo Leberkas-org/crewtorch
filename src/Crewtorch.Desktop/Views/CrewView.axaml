@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.Views.CrewView" x:DataType="m:CrewModel">
+  <StackPanel>
+    <DockPanel Margin="0,0,0,20">
+      <v:MoreButton DockPanel.Dock="Right" VerticalAlignment="Top" Margin="8,0,0,0" Acts="{Binding Acts}" AutomationProperties.Name="{Binding More}" />
+      <ContentControl DockPanel.Dock="Right" VerticalAlignment="Top" Content="{Binding Invite}" IsVisible="{Binding IsAdmin}" />
+      <TextBlock Classes="h1" Text="{Binding Name}" />
+    </DockPanel>
+    <ItemsControl ItemsSource="{Binding Members}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="m:MemberRow">
+          <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1.5,0,0" Padding="0,14">
+            <Grid ColumnDefinitions="58,*,Auto">
+              <StackPanel HorizontalAlignment="Left" Width="42" AutomationProperties.AccessibilityView="Raw">
+                <v:Torch Width="24" Height="30" Margin="0,-2,0,-6" IsVisible="{Binding HoldsTorch}" Classes.gone="{Binding IsGone}" />
+                <Border Width="42" Height="42" CornerRadius="21" Classes="mate" Classes.holds="{Binding HoldsTorch}">
+                  <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource Head}" FontWeight="SemiBold" FontSize="17" />
+                </Border>
+              </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Bottom" MinHeight="42">
+                <StackPanel.Styles><Style Selector="WrapPanel.alone"><Setter Property="Margin" Value="0,10,0,0" /></Style></StackPanel.Styles>
+                <WrapPanel Classes.alone="{Binding What, Converter={x:Static ObjectConverters.IsNull}}">
+                  <TextBlock FontSize="16" FontWeight="SemiBold" Text="{Binding Name}" />
+                  <Border Classes="tag" VerticalAlignment="Center" IsVisible="{Binding IsAdmin}"><TextBlock Classes="muted" FontSize="12.5" LineHeight="17" Text="{c:T admin}" /></Border>
+                </WrapPanel>
+                <TextBlock Classes="muted small" Text="{Binding What}" IsVisible="{Binding What, Converter={x:Static ObjectConverters.IsNotNull}}" />
+              </StackPanel>
+              <v:MoreButton Grid.Column="2" VerticalAlignment="Bottom" Acts="{Binding Acts}" IsVisible="{Binding HasActs}" AutomationProperties.Name="{Binding More}" />
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1.5,0,0" Padding="0,16,0,0">
+      <StackPanel DataContext="{Binding Storage}" Width="280" HorizontalAlignment="Left" Spacing="6">
+        <ProgressBar Value="{Binding Percent, Mode=OneWay}" MinWidth="0" Background="{DynamicResource Line}" Classes.full="{Binding IsAlmostFull}" AutomationProperties.Name="{c:T storageName}" />
+        <TextBlock Classes="muted small" Text="{Binding Text}" />
+        <TextBlock Classes="small" FontWeight="SemiBold" Foreground="{DynamicResource Stop}" Text="{c:T storageFull}" IsVisible="{Binding IsAlmostFull}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

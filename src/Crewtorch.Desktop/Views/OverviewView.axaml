@@ -16,7 +16,7 @@
               <ItemsControl ItemsSource="{Binding Worlds}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="m:WorldModel">
-                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1.5,0,0" Padding="0,18">
+                    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1.5,0,0" Padding="0,18">
                       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
                         <StackPanel Spacing="3">
                           <Button Classes="name" Command="{Binding Open.Command}"><TextBlock Text="{Binding Name}" /></Button>
@@ -42,9 +42,7 @@
     <StackPanel IsVisible="{Binding IsEmpty}" Spacing="14">
       <TextBlock Classes="h1" Text="{c:T emptyTitle}" /><TextBlock Text="{c:T emptyText}" /><ContentControl Content="{Binding ShareFirst}" HorizontalAlignment="Left" />
     </StackPanel>
-    <StackPanel IsVisible="{Binding NeedsCrew}" Spacing="14">
-      <TextBlock Classes="h1" Text="{c:T noCrewTitle}" /><TextBlock Text="{c:T noCrewText}" /><ContentControl Content="{Binding Join}" />
-    </StackPanel>
+    <v:NoCrewView DataContext="{Binding Join}" IsVisible="{Binding $parent[v:OverviewView].((m:OverviewModel)DataContext).NeedsCrew}" />
     <TextBlock IsVisible="{Binding IsLoading}" Classes="h1" Text="{c:T worlds}" />
   </StackPanel>
 </UserControl>

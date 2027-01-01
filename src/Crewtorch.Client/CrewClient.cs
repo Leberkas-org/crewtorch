@@ -20,7 +20,8 @@ namespace Crewtorch.Client;
 public sealed record Account(string Server, string SteamId, string Token);
 
 /// <param name="Language">"en" or "de", or null for the language of Windows.</param>
-public sealed record Settings(bool UploadOnlyAtEnd = false, string? Language = null, bool TellWhenHosting = true, bool TellWhenFree = false);
+/// <param name="Theme">"light" or "dark", or null for the look of Windows.</param>
+public sealed record Settings(bool UploadOnlyAtEnd = false, string? Language = null, bool TellWhenHosting = true, bool TellWhenFree = false, string? Theme = null);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, WriteIndented = true)]
 [JsonSerializable(typeof(Account))]

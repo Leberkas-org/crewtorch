@@ -1,0 +1,7 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Crewtorch.Desktop" xmlns:m="using:Crewtorch.Desktop.Models" xmlns:v="using:Crewtorch.Desktop.Views"
+             x:Class="Crewtorch.Desktop.Views.NoCrewView" x:DataType="m:JoinModel">
+  <StackPanel Spacing="14">
+    <TextBlock Classes="h1" Text="{c:T noCrewTitle}" /><TextBlock Text="{Binding Hint}" /><v:JoinView />
+  </StackPanel>
+</UserControl>

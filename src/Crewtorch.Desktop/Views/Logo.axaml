@@ -3,9 +3,9 @@
              x:Class="Crewtorch.Desktop.Views.Logo">
   <Viewbox>
     <Canvas Width="100" Height="100">
-      <Path Data="M78.2 22.6A38 38 0 1 0 78.2 73.4" Stroke="{StaticResource Bone}" StrokeThickness="12" StrokeLineCap="Round" Clip="M-9 -9H110V110H61V60H39V110H-9Z" />
-      <Path Data="M37 58H63L58 68H42Z" Fill="{StaticResource Bone}" />
-      <Path Data="M44 71H56L54 98H46Z" Fill="{StaticResource Bone}" />
+      <Path Data="M78.2 22.6A38 38 0 1 0 78.2 73.4" Stroke="{StaticResource Snow}" StrokeThickness="12" StrokeLineCap="Round" Clip="M-9 -9H110V110H61V60H39V110H-9Z" />
+      <Path Data="M37 58H63L58 68H42Z" Fill="{StaticResource Snow}" />
+      <Path Data="M44 71H56L54 98H46Z" Fill="{StaticResource Snow}" />
       <Canvas RenderTransformOrigin="0,0" RenderTransform="matrix(0.44,0,0,0.44,28,14.56)">
         <Path Data="{StaticResource Flame}" Fill="#FF5A1F" />
         <Path Data="{StaticResource Heart}" Fill="{StaticResource Ember}" />

@@ -5,10 +5,12 @@
     <StackPanel Classes="field">
       <Label Content="{c:T inviteLink}" Target="LinkBox" Padding="0" />
       <DockPanel><ContentControl DockPanel.Dock="Right" Margin="10,0,0,0" Content="{Binding Join}" /><TextBox x:Name="LinkBox" Text="{Binding Link}" /></DockPanel>
+      <TextBlock Classes="wrong small" Text="{Binding WrongLink}" IsVisible="{Binding WrongLink, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive" />
     </StackPanel>
     <StackPanel Classes="field" IsVisible="{Binding CanCreate}">
       <Label Content="{c:T crewName}" Target="NameBox" Padding="0" />
-      <DockPanel><ContentControl DockPanel.Dock="Right" Margin="10,0,0,0" Content="{Binding Create}" /><TextBox x:Name="NameBox" Text="{Binding Name}" /></DockPanel>
+      <DockPanel><ContentControl DockPanel.Dock="Right" Margin="10,0,0,0" Content="{Binding Create}" /><TextBox x:Name="NameBox" Text="{Binding Name}" MaxLength="100" /></DockPanel>
+      <TextBlock Classes="wrong small" Text="{Binding WrongName}" IsVisible="{Binding WrongName, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive" />
     </StackPanel>
   </StackPanel>
 </UserControl>

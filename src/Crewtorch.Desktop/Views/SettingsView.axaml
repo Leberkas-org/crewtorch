@@ -3,7 +3,10 @@
              x:Class="Crewtorch.Desktop.Views.SettingsView" x:DataType="m:SettingsModel">
   <StackPanel Spacing="10">
     <TextBlock Classes="h1" Text="{c:T settings}" />
+    <TextBlock Classes="h2" Margin="0,8,0,0" Text="{c:T general}" />
     <StackPanel Classes="field"><Label Content="{c:T language}" Target="LanguageBox" Padding="0" /><ComboBox x:Name="LanguageBox" ItemsSource="{Binding Languages}" SelectedIndex="{Binding Language}" /></StackPanel>
+    <StackPanel Classes="field"><Label Content="{c:T theme}" Target="ThemeBox" Padding="0" /><ComboBox x:Name="ThemeBox" ItemsSource="{Binding Themes}" SelectedIndex="{Binding Theme}" /></StackPanel>
+    <CheckBox IsChecked="{Binding StartsWithWindows}" Content="{c:T autostart}" />
     <TextBlock Classes="h2" Margin="0,14,0,0" Text="{c:T uploads}" />
     <RadioButton GroupName="uploads" IsChecked="{Binding UploadEach}"><TextBlock Text="{c:T uploadEach}" /></RadioButton>
     <RadioButton GroupName="uploads" IsChecked="{Binding UploadEnd}"><TextBlock Text="{c:T uploadEnd}" /></RadioButton>
@@ -11,12 +14,11 @@
     <TextBlock Classes="muted" Text="{c:T notifyAlways}" />
     <CheckBox IsChecked="{Binding TellWhenHosting}" Content="{c:T notifyHost}" />
     <CheckBox IsChecked="{Binding TellWhenFree}" Content="{c:T notifyFree}" />
-    <CheckBox Margin="0,14,0,0" IsChecked="{Binding StartsWithWindows}" Content="{c:T autostart}" />
     <TextBlock Classes="h2" Margin="0,14,0,0" Text="{c:T devices}" />
-    <ItemsControl ItemsSource="{Binding Devices}">
+    <ItemsControl ItemsSource="{Binding Devices}" Grid.IsSharedSizeScope="True">
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="m:DeviceRow">
-          <Border Classes="line"><Grid ColumnDefinitions="*,190,Auto"><TextBlock Text="{Binding Name}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Note}" VerticalAlignment="Center" /><ContentControl Grid.Column="2" Classes="links" Content="{Binding Remove}" /></Grid></Border>
+          <Border Classes="line"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="190" /><ColumnDefinition Width="Auto" SharedSizeGroup="Acts" /></Grid.ColumnDefinitions><TextBlock Text="{Binding Name}" VerticalAlignment="Center" /><TextBlock Grid.Column="1" Text="{Binding Note}" VerticalAlignment="Center" /><ContentControl Grid.Column="2" Classes="links" HorizontalAlignment="Right" Margin="0,0,-4,0" Content="{Binding Remove}" /></Grid></Border>
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
