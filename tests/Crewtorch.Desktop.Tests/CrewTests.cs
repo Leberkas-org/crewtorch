@@ -28,8 +28,8 @@ public sealed class MemberTests
         { "hosting", "Hosting Valley", true, false },
         { "three players", "Hosting Valley, 3 players", true, false },
         { "offline", "Hosting Valley, but offline", true, true },
-        { "no connection", "Last played Valley, 28", false, false },
-        { "last played", "Last played Motel, 31", false, false },
+        { "no connection", "Last played Valley, " + Texts.English.When(Now.AddDays(-5), Now), false, false },
+        { "last played", "Last played Motel, " + Texts.English.When(Now.AddDays(-2), Now), false, false },
         { "nothing", null, false, false },
     };
 
@@ -48,8 +48,7 @@ public sealed class MemberTests
         };
         var row = MemberRow.Of(new(Ben, false), isMe: false, saves, isOnline: what != "no connection", Texts.English, Now);
         Assert.Equal((holdsTorch, isGone, "B", "Ben"), (row.HoldsTorch, row.IsGone, row.Initial, row.Name));
-        if (text is null) Assert.Null(row.What);
-        else Assert.StartsWith(text, row.What);
+        Assert.Equal(text, row.What);
     }
 
     [Fact]
