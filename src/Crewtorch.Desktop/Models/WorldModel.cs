@@ -8,7 +8,7 @@ using Crewtorch.Protocol;
 namespace Crewtorch.Desktop.Models;
 
 /// <summary>One friend in the row of the crew. The host holds the torch, and it is grey while the host is offline.</summary>
-public sealed record Mate(string Initial, string Name, bool HoldsTorch, bool IsGone, IBrush Color)
+public sealed record Mate(string Initial, string Name, bool HoldsTorch, bool IsGone, IBrush Color, string? Picture)
 {
     public static string InitialOf(string name) => char.ConvertFromUtf32(char.ConvertToUtf32(name.PadRight(2), 0)).ToUpperInvariant();
 }
@@ -75,7 +75,7 @@ public sealed class WorldModel : PageModel
         var host = hosting?.Host.SteamId;
         var colors = Group is { } group ? FaceColors.Of(group) : [];
         ImmutableList<Mate> crew = [.. (Group?.Members ?? []).Select(m => Face.NameOf(m.Player) is var name
-            ? new Mate(Mate.InitialOf(name), name, m.Player.SteamId == host, hosting?.Activity == HostActivity.Offline, colors[m.Player.SteamId]) : null!)];
+            ? new Mate(Mate.InitialOf(name), name, m.Player.SteamId == host, hosting?.Activity == HostActivity.Offline, colors[m.Player.SteamId], app.PictureOf(m.Player)) : null!)];
         // Buttons are only made again when they change, so that the one under the keyboard focus stays.
         if (face.Main != Face.Main || face.IsPossible != Face.IsPossible || Main is null) Main = Button(face.Main, Look.Main, face.IsPossible);
         if (face.Second != Face.Second) Second = Button(face.Second, Look.Normal, true);

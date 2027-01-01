@@ -10,7 +10,8 @@ public sealed record SignedIn(string Token, string SteamId, string? DisplayName 
 public sealed record Me(string SteamId, bool IsServerAdmin, string? DisplayName = null, bool CanCreateGroups = false);
 public sealed record Device(Guid Id, string Name, DateTimeOffset CreatedAt, DateTimeOffset LastUsedAt, bool IsThisDevice);
 
-public sealed record Player(string SteamId, string? DisplayName = null);
+/// <param name="Picture">The SHA-256 of the picture, or null without one.</param>
+public sealed record Player(string SteamId, string? DisplayName = null, string? Picture = null);
 public sealed record Member(Player Player, bool IsAdmin);
 public sealed record Group(Guid Id, string Name, ImmutableList<Member> Members, long UsedBytes, long LimitBytes);
 public sealed record Invite(string Url, DateTimeOffset ExpiresAt);

@@ -10,6 +10,15 @@ sealed class UserDoc
     public string? DisplayName { get; set; }
 }
 
+/// <summary>The picture of a player on Steam, as far as there is one.</summary>
+sealed class PictureDoc
+{
+    [BsonId] public required string SteamId { get; init; }
+    public string? Hash { get; init; }
+    public byte[]? Data { get; init; }
+    public DateTime LookedAt { get; init; }
+}
+
 sealed class DeviceDoc
 {
     public Guid Id { get; init; }

@@ -95,6 +95,9 @@ public sealed class AccountFolder(string root)
     public IEnumerable<Guid> Worlds() => !Directory.Exists(root) ? [] : Directory.EnumerateDirectories(root)
         .Select(f => Guid.TryParse(Path.GetFileName(f), out var world) ? world : (Guid?)null).OfType<Guid>().ToList();
 
+    /// <summary>The pictures of the players in the crews.</summary>
+    public string PictureFolder => Path.Combine(root, "pictures");
+
     JsonFile<LiveMessage> LastKnownFile => new(Path.Combine(root, "last-known.json"), ProtocolJson.Default.LiveMessage);
 
     /// <summary>What the server showed last, for showing names without a connection. Nothing may be decided with it.</summary>

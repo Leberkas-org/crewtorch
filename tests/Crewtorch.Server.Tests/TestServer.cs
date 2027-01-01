@@ -11,6 +11,7 @@ using Crewtorch.Core;
 using Crewtorch.Protocol;
 using Crewtorch.Server.Auth;
 using Crewtorch.Server.Data;
+using Crewtorch.Server.Pictures;
 using Crewtorch.Server.Worlds;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -45,6 +46,7 @@ sealed class TestServer(string mongo, params (string Name, string Value)[] setti
         {
             services.AddSingleton<TimeProvider>(Clock);
             services.AddHttpClient<SteamClient>().ConfigurePrimaryHttpMessageHandler(() => Steam);
+            services.AddHttpClient<SteamPictures>().ConfigurePrimaryHttpMessageHandler(() => Steam);
             Extra?.Invoke(services);
         });
     }

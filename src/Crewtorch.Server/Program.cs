@@ -7,6 +7,7 @@ using Crewtorch.Server.Auth;
 using Crewtorch.Server.Data;
 using Crewtorch.Server.Groups;
 using Crewtorch.Server.Live;
+using Crewtorch.Server.Pictures;
 using Crewtorch.Server.Storage;
 using Crewtorch.Server.Worlds;
 using Microsoft.AspNetCore.Authentication;
@@ -39,8 +40,12 @@ services.AddSingleton<GroupAccess>();
 services.AddSingleton<DataCheck>();
 services.AddSingleton<Housekeeping>();
 services.AddHostedService(p => p.GetRequiredService<Housekeeping>());
+services.AddSingleton<PictureService>();
+services.AddHostedService(p => p.GetRequiredService<PictureService>());
 services.AddHostedService<LiveClock>();
 services.AddHttpClient<SteamClient>(http => http.Timeout = TimeSpan.FromSeconds(15));
+services.AddHttpClient<SteamPictures>(http => http.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false });
 services.AddAuthentication(DeviceAuthentication.Name).AddScheme<AuthenticationSchemeOptions, DeviceAuthentication>(DeviceAuthentication.Name, null);
 services.AddAuthorization();
 services.AddRateLimiter(AuthRoutes.AddLimits);
@@ -119,6 +124,7 @@ open.MapGet("/server", () => new ServerInfo(typeof(ServerSettings).Assembly.GetN
 AuthRoutes.Map(open, signedIn);
 GroupRoutes.Map(signedIn);
 WorldRoutes.Map(signedIn);
+PictureRoutes.Map(signedIn);
 signedIn.Map("/live", LiveSocket.Handle);
 
 await app.RunAsync();

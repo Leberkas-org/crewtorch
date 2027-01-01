@@ -3,6 +3,7 @@ using Crewtorch.Protocol;
 using Crewtorch.Server.Auth;
 using Crewtorch.Server.Data;
 using Crewtorch.Server.Live;
+using Crewtorch.Server.Pictures;
 using Crewtorch.Server.Worlds;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -32,7 +33,7 @@ static class GroupRoutes
     {
         var groups = signedIn.MapGroup("/groups");
         groups.MapGet("/", (Caller caller, Views views, CancellationToken stop) => views.GroupsOf(caller.Player, stop));
-        groups.MapPost("/", async (CreateGroup body, Caller caller, Database db, Views views, LiveUpdates live, ServerSettings settings) =>
+        groups.MapPost("/", async (CreateGroup body, Caller caller, Database db, Views views, LiveUpdates live, PictureService pictures, ServerSettings settings) =>
         {
             if (!settings.CanCreateGroups(caller.Player)) throw ProblemException.NotAdmin();
             var group = new GroupDoc
@@ -43,6 +44,7 @@ static class GroupRoutes
             };
             await db.Groups.InsertOneAsync(group);
             live.MemberAdded(group.Id, caller.Player);
+            pictures.LookSoon(caller.Player);
             return await views.Group(group, default);
         });
 
@@ -54,10 +56,10 @@ static class GroupRoutes
             live.GroupChanged(group);
             return await views.Group(await access.Member(group, caller), default);
         });
-        one.MapPost("/members", async (Guid group, AddMember body, Caller caller, GroupAccess access, Database db, Views views, LiveUpdates live) =>
+        one.MapPost("/members", async (Guid group, AddMember body, Caller caller, GroupAccess access, Database db, Views views, LiveUpdates live, PictureService pictures) =>
         {
             await access.Admin(group, caller);
-            await Add(db, live, group, Wire.SteamId(body.SteamId));
+            await Add(db, live, pictures, group, Wire.SteamId(body.SteamId));
             return await views.Group(await access.Member(group, caller), default);
         });
         one.MapPut("/members/{player}", async (Guid group, string player, SetRole body, Caller caller, GroupAccess access, Database db, Views views, LiveUpdates live) =>
@@ -96,7 +98,7 @@ static class GroupRoutes
             // Behind the #, so browsers do not send the code to any server and it cannot end up in a log.
             return new Invite($"{settings.PublicUrl}/invite#{code}", expires);
         });
-        signedIn.MapPost("/invites/use", async (UseInvite body, Caller caller, GroupAccess access, Database db, Views views, LiveUpdates live, TimeProvider clock) =>
+        signedIn.MapPost("/invites/use", async (UseInvite body, Caller caller, GroupAccess access, Database db, Views views, LiveUpdates live, PictureService pictures, TimeProvider clock) =>
         {
             var hash = Secrets.Hash(body.Code);
             var invite = await db.Invites.Find(i => i.Id == hash).FirstOrDefaultAsync();
@@ -108,18 +110,20 @@ static class GroupRoutes
             {
                 if ((await db.Invites.DeleteOneAsync(i => i.Id == hash)).DeletedCount == 0)
                     throw new ProblemException(404, Codes.InviteInvalid, "This invite link does not work. It may have been used already.");
-                await Add(db, live, invite.GroupId, caller.Player);
+                await Add(db, live, pictures, invite.GroupId, caller.Player);
             }
             return await views.Group(await access.Member(invite.GroupId, caller), default);
         }).RequireRateLimiting(AuthRoutes.RateLimit);
     }
 
-    static async Task Add(Database db, LiveUpdates live, Guid group, SteamId player)
+    static async Task Add(Database db, LiveUpdates live, PictureService pictures, Guid group, SteamId player)
     {
         var id = player.Text();
         var result = await db.Groups.UpdateOneAsync(g => g.Id == group && !g.Members.Any(m => m.SteamId == id),
             Builders<GroupDoc>.Update.Push(g => g.Members, new() { SteamId = id }));
-        if (result.ModifiedCount > 0) live.MemberAdded(group, player);
+        if (result.ModifiedCount == 0) return;
+        live.MemberAdded(group, player);
+        pictures.LookSoon(player);
     }
 
     static async Task ChangeMember(

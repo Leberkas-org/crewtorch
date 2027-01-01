@@ -7,9 +7,7 @@
       <DataTemplate x:DataType="m:Mate">
         <Panel Width="40" MinHeight="40" Classes="place" Classes.lit="{Binding HoldsTorch}" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}">
           <v:Torch Width="22" Height="24" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="6,0,0,0" IsVisible="{Binding HoldsTorch}" Classes.gone="{Binding IsGone}" />
-          <Border Width="34" Height="34" CornerRadius="17" VerticalAlignment="Bottom" HorizontalAlignment="Left" Classes="mate" Background="{Binding Color}" Classes.holds="{Binding HoldsTorch}">
-            <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource Head}" FontWeight="SemiBold" FontSize="14" />
-          </Border>
+          <v:FaceIcon Width="34" Height="34" VerticalAlignment="Bottom" HorizontalAlignment="Left" Initial="{Binding Initial}" Color="{Binding Color}" Picture="{Binding Picture}" IsHost="{Binding HoldsTorch}" />
         </Panel>
       </DataTemplate>
     </ItemsControl.ItemTemplate>

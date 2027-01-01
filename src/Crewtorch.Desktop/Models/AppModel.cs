@@ -29,6 +29,8 @@ public sealed class AppModel : PageModel
     readonly Dictionary<Guid, WorldModel> worlds = [];
     ClientState last = ClientState.Start;
     Snapshot? lastKnown;
+    Pictures? pictures;
+    bool isLoadingPictures;
     int updating;
     Guid? shownCrew;
     string? readyUpdate;
@@ -123,6 +125,7 @@ public sealed class AppModel : PageModel
     {
         Player = player;
         lastKnown = parts.Folder.For(server, player).LastKnown;
+        pictures = new(parts.Folder.For(server, player).PictureFolder);
         Client = parts.Open(parts.Connect(server, token), player);
         Client.Changed += OnChanged;
         TakeState();
@@ -132,7 +135,7 @@ public sealed class AppModel : PageModel
     {
         if (Client is not { } client) return;
         client.Changed -= OnChanged;
-        (Client, lastKnown) = (null, null);
+        (Client, lastKnown, pictures) = (null, null, null);
         (State, last) = (ClientState.Start, ClientState.Start);
         worlds.Clear();
         (shownCrew, CrewLinks) = (null, []);
@@ -174,6 +177,30 @@ public sealed class AppModel : PageModel
         if (Page is WorldPageModel { World.Id: var shown } && !worlds.ContainsKey(shown)) Page = Overview;
         AskForUpdate();
         RefreshPages();
+        _ = LoadPictures();
+    }
+
+    /// <returns>A file, or null to show the first letter of the name.</returns>
+    public string? PictureOf(Player player) => pictures?.FileOf(player.Picture);
+
+    async Task LoadPictures()
+    {
+        if (isLoadingPictures) return;
+        isLoadingPictures = true;
+        try
+        {
+            while (Client is { State.HasSnapshot: true } client && pictures is { } mine)
+            {
+                ImmutableHashSet<string> wanted = [.. client.State.Groups.SelectMany(g => g.Members).Select(m => m.Player.Picture).OfType<string>()];
+                if (!mine.NeedsWork(wanted)) return;
+                var done = await Quietly(async () => { await Task.Run(() => mine.Load(wanted, client.Api.GetPicture, default)); return mine; });
+                foreach (var world in worlds.Values) world.Refresh();
+                RefreshPages();
+                // Without an answer the letters stay, and the next change tries again.
+                if (done is null) return;
+            }
+        }
+        finally { isLoadingPictures = false; }
     }
 
     /// <summary>Without a connection the player still sees which saves there are, but not who is hosting them now.</summary>

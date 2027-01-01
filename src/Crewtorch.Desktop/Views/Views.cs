@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Crewtorch.Desktop.Models;
 
@@ -50,6 +51,40 @@ public sealed class MoreButton : Button
             menu.Items.Add(item);
         }
         Flyout = menu;
+    }
+}
+
+/// <summary>The picture of a player in a circle, or the first letter of the name on a color. Whoever hosts has a ring.</summary>
+public sealed partial class FaceIcon : UserControl
+{
+    public static readonly StyledProperty<string?> InitialProperty = AvaloniaProperty.Register<FaceIcon, string?>(nameof(Initial));
+    public static readonly StyledProperty<IBrush?> ColorProperty = AvaloniaProperty.Register<FaceIcon, IBrush?>(nameof(Color));
+    public static readonly StyledProperty<string?> PictureProperty = AvaloniaProperty.Register<FaceIcon, string?>(nameof(Picture));
+    public static readonly StyledProperty<bool> IsHostProperty = AvaloniaProperty.Register<FaceIcon, bool>(nameof(IsHost));
+
+    public FaceIcon() => InitializeComponent();
+
+    public string? Initial { get => GetValue(InitialProperty); set => SetValue(InitialProperty, value); }
+    public IBrush? Color { get => GetValue(ColorProperty); set => SetValue(ColorProperty, value); }
+    public string? Picture { get => GetValue(PictureProperty); set => SetValue(PictureProperty, value); }
+    public bool IsHost { get => GetValue(IsHostProperty); set => SetValue(IsHostProperty, value); }
+    internal bool HasPicture => Photo.IsVisible;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == WidthProperty) (Ring.CornerRadius, LetterText.FontSize) = (new(Width / 2), Math.Round(Width * 0.41));
+        if (change.Property == InitialProperty) LetterText.Text = Initial;
+        if (change.Property == IsHostProperty) Ring.Classes.Set("holds", IsHost);
+        if (change.Property == PictureProperty)
+        {
+            try { Photo.Fill = Picture is { } file ? new ImageBrush(new Bitmap(file)) { Stretch = Stretch.UniformToFill } : null; }
+            // The picture is only decoration, and it may be damaged.
+            catch (Exception) { Photo.Fill = null; }
+            (Photo.IsVisible, LetterText.IsVisible) = (Photo.Fill is not null, Photo.Fill is null);
+        }
+        // Behind a picture the color would shine through at the edge.
+        if (change.Property == PictureProperty || change.Property == ColorProperty) Ring.Background = HasPicture ? null : Color;
     }
 }
 

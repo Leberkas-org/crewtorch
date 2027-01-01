@@ -20,6 +20,7 @@ sealed class Database
             WriteConcern = WriteConcern.WMajority.With(journal: true),
         });
         Users = db.GetCollection<UserDoc>("users");
+        Pictures = db.GetCollection<PictureDoc>("pictures");
         Devices = db.GetCollection<DeviceDoc>("devices");
         Logins = db.GetCollection<LoginDoc>("loginAttempts");
         Groups = db.GetCollection<GroupDoc>("groups");
@@ -30,6 +31,7 @@ sealed class Database
     }
 
     public IMongoCollection<UserDoc> Users { get; }
+    public IMongoCollection<PictureDoc> Pictures { get; }
     public IMongoCollection<DeviceDoc> Devices { get; }
     public IMongoCollection<LoginDoc> Logins { get; }
     public IMongoCollection<GroupDoc> Groups { get; }
@@ -52,6 +54,7 @@ sealed class Database
             Invites.Indexes.CreateOneAsync(new CreateIndexModel<InviteDoc>(Builders<InviteDoc>.IndexKeys.Ascending(i => i.ExpiresAt),
                 new CreateIndexOptions { ExpireAfter = TimeSpan.FromDays(30) }), cancellationToken: stop),
             Groups.Indexes.CreateOneAsync(new CreateIndexModel<GroupDoc>(Builders<GroupDoc>.IndexKeys.Ascending("Members.SteamId")), cancellationToken: stop),
+            Pictures.Indexes.CreateOneAsync(new CreateIndexModel<PictureDoc>(Builders<PictureDoc>.IndexKeys.Ascending(p => p.Hash)), cancellationToken: stop),
             Worlds.Indexes.CreateOneAsync(new CreateIndexModel<WorldDoc>(Builders<WorldDoc>.IndexKeys.Ascending(w => w.GroupId).Ascending(w => w.NameKey),
                 new CreateIndexOptions { Unique = true }), cancellationToken: stop),
             Versions.Indexes.CreateManyAsync(
@@ -67,6 +70,9 @@ sealed class Database
                 new(Builders<ChunkDoc>.IndexKeys.Ascending(c => c.TouchedAt).Ascending(c => c.GroupId).Ascending(c => c.Hash)),
             ], stop));
     }
+
+    public async Task<List<string>> MembersOfAnyCrew(CancellationToken stop) =>
+        await (await Groups.DistinctAsync<string>("Members.SteamId", Builders<GroupDoc>.Filter.Empty, cancellationToken: stop)).ToListAsync(stop);
 
     public async Task<long> CountChunks(CancellationToken stop)
     {

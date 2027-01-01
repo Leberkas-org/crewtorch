@@ -98,6 +98,8 @@ sealed class Views(Database db, Presence presence, ChunkStore chunks, ServerSett
     {
         var wanted = ids.Distinct().ToList();
         var names = (await db.Users.Find(u => wanted.Contains(u.SteamId)).ToListAsync(stop)).ToDictionary(u => u.SteamId, u => u.DisplayName);
-        return id => new(id, names.GetValueOrDefault(id));
+        var pictures = (await db.Pictures.Find(p => wanted.Contains(p.SteamId) && p.Hash != null).Project(p => new { p.SteamId, p.Hash }).ToListAsync(stop))
+            .ToDictionary(p => p.SteamId, p => p.Hash);
+        return id => new(id, names.GetValueOrDefault(id), pictures.GetValueOrDefault(id));
     }
 }

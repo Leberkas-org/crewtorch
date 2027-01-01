@@ -205,6 +205,70 @@ public sealed class CrewTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetim
         Assert.NotEqual(copied, Form<InviteModel>(app).Link);
     });
 
+    static IEnumerable<FaceIcon> Faces(TestApp app)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return app.Window.GetVisualDescendants().OfType<FaceIcon>().Where(f => f.IsEffectivelyVisible);
+    }
+
+    static bool HasPicture(TestApp app, string initial) => Faces(app).Single(f => f.Initial == initial).HasPicture;
+
+    /// <summary>Somebody signs in again, so the server looks at Steam.</summary>
+    async Task ShowOnSteam(ulong player, byte[] image)
+    {
+        server.Steam.Show(player, image);
+        await server.SignIn(player);
+    }
+
+    [Fact]
+    public Task Pictures_are_shown_everywhere_and_without_a_connection() => With(anna, async app =>
+    {
+        await ShowOnSteam(TestServer.Ben, FakeSteam.Landscape);
+        await ben.Friend.Host(shared);
+        await app.Until(() => HasPicture(app, "B"), "the picture on the saves");
+        Assert.False(HasPicture(app, "C"));
+        app.Window.Shoot("pictures-saves");
+        await app.Click("Crew");
+        Assert.True(HasPicture(app, "B"));
+        foreach (var look in new[] { "light", "dark" })
+        {
+            app.Model.Paint(look);
+            app.Window.Shoot("pictures-crew-" + look);
+        }
+        Assert.Single(anna.Cable.Sent, s => s.Contains("/v1/pictures/"));
+
+        await app.Stop();
+        app.Begin(isOffline: true);
+        await app.Until(() => Faces(app).Any(), "the saves without a connection");
+        Assert.True(HasPicture(app, "B"));
+    });
+
+    [Fact]
+    public Task Letter_is_shown_for_a_damaged_picture() => With(anna, async app =>
+    {
+        // Starts like a picture, so the server cannot know better.
+        await ShowOnSteam(TestServer.Ben, [.. FakeSteam.Landscape[..8], 1, 2, 3]);
+        await app.Until(() => app.Model.PictureOf(app.Model.State.Groups[0].Members[1].Player) is not null, "the file");
+        Assert.False(HasPicture(app, "B"));
+        Assert.Null(app.Model.Notice);
+        Assert.Contains("B", app.Window.Shown());
+    });
+
+    [Fact]
+    public Task Server_without_pictures_is_no_problem() => With(anna, async app =>
+    {
+        anna.Cable.Fails = r => r.RequestUri!.AbsolutePath.Contains("/pictures/");
+        await ShowOnSteam(TestServer.Ben, FakeSteam.Landscape);
+        await app.Until(() => app.Model.State.Groups[0].Members[1].Player.Picture is not null, "the name of the picture");
+        await app.Click("Crew");
+        Assert.False(HasPicture(app, "B"));
+        Assert.Null(app.Model.Notice);
+        // The next change tries again.
+        anna.Cable.Fails = _ => false;
+        await anna.Friend.Put($"/v1/groups/{group}", new CreateGroup("Night shift"));
+        await app.Until(() => HasPicture(app, "B"), "the picture");
+    });
+
     [Fact]
     public Task Member_is_added_to_another_crew_from_the_menu() => With(anna, async app =>
     {

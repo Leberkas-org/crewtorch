@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Crewtorch.Desktop.Views.FaceIcon">
+  <Border x:Name="Ring" Classes="mate">
+    <Panel>
+      <TextBlock x:Name="LetterText" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource Head}" FontWeight="SemiBold" />
+      <Ellipse x:Name="Photo" IsVisible="False" />
+    </Panel>
+  </Border>
+</UserControl>

@@ -22,7 +22,7 @@ See proposal.md for the reasons. `SteamClient` already talks to Steam during sig
 - **A change is announced** in the same way as a changed name, so open apps show it at once.
 - **Checks on the server:** HTTPS only, hosts that end in `.steamstatic.com`, no redirects, at most 256 KB, and the first bytes of a JPEG or PNG. The XML is read without DTDs. Steam's standard picture counts as none.
 - **The app keeps files named by their hash** in its data folder, checks the hash when it loads one, and removes files nobody refers to when it starts. Loading happens once per hash and never on the UI thread.
-- **One control for a face.** The circle is drawn in two places today. It becomes one control with a letter, an optional picture and the mark of the host, in the way `GameIcon` already falls back to a letter. The host gets a strong ring around the picture, because the dark circle is no longer visible behind it.
+- **One control for a face.** The circle is drawn in two places today. It becomes one control with a letter, an optional picture and the mark of the host, in the way `GameIcon` already falls back to a letter. The host keeps the strong ring around the picture.
 
 ## Risks / Trade-offs
 

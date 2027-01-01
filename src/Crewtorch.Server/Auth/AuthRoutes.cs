@@ -4,6 +4,7 @@ using Crewtorch.Core;
 using Crewtorch.Protocol;
 using Crewtorch.Server.Data;
 using Crewtorch.Server.Live;
+using Crewtorch.Server.Pictures;
 using Microsoft.AspNetCore.RateLimiting;
 using MongoDB.Driver;
 
@@ -37,7 +38,7 @@ static class AuthRoutes
         {
             if (settings.SteamApiKey is not null) throw ProblemException.Invalid("This server uses the names from Steam.");
             await SaveName(db, caller.Player, Wire.Name(body.DisplayName, 32));
-            live.PlayerRenamed(caller.Player);
+            live.PlayerChanged(caller.Player);
             return await GetMe(caller, db, settings);
         });
         signedIn.MapGet("/devices", async (Caller caller, Database db) =>
@@ -66,13 +67,14 @@ static class AuthRoutes
         return Results.Redirect(steam.SignInUrl(state));
     }
 
-    static async Task<IResult> Callback(string state, HttpRequest request, Database db, SteamClient steam, TimeProvider clock, CancellationToken stop)
+    static async Task<IResult> Callback(string state, HttpRequest request, Database db, SteamClient steam, PictureService pictures, TimeProvider clock, CancellationToken stop)
     {
         // Taking the entry out makes sure that every answer works only once.
         if (await Take(db, "state:" + state, clock) is not { } login || await steam.Verify(request.Query, state, stop) is not { } player)
             throw new ProblemException(400, Codes.SignInFailed, "Signing in did not work. Start again in the app.");
 
         if (await steam.FindName(player, stop) is { } name) await SaveName(db, player, name);
+        pictures.LookSoon(player, always: true);
         var code = Secrets.New();
         await db.Logins.InsertOneAsync(new()
         {

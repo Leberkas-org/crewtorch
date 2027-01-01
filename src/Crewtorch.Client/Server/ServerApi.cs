@@ -121,6 +121,12 @@ public sealed class ServerApi : IDisposable
         return await answer.Content.ReadAsByteArrayAsync(stop);
     }
 
+    public async Task<byte[]> GetPicture(string hash, CancellationToken stop)
+    {
+        using var answer = await Raw(HttpMethod.Get, $"/v1/pictures/{hash}", null, stop);
+        return await answer.Content.ReadAsByteArrayAsync(stop);
+    }
+
     static string Url(Guid group, Guid world) => $"/v1/groups/{group}/worlds/{world}";
 
     async Task<T> Get<T>(string url, JsonTypeInfo<T> info, CancellationToken stop) => await Read(await Raw(HttpMethod.Get, url, null, stop), info, stop);

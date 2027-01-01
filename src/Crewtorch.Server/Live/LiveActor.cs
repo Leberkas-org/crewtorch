@@ -22,7 +22,7 @@ sealed class LiveUpdates(IRequiredActor<LiveActor> actor)
     public void GroupChanged(Guid group) => actor.ActorRef.Tell(new LiveActor.GroupChanged(group));
     public void MemberAdded(Guid group, SteamId player) => actor.ActorRef.Tell(new LiveActor.MemberAdded(group, player));
     public void MemberRemoved(Guid group, SteamId player) => actor.ActorRef.Tell(new LiveActor.MemberRemoved(group, player));
-    public void PlayerRenamed(SteamId player) => actor.ActorRef.Tell(new LiveActor.PlayerRenamed(player));
+    public void PlayerChanged(SteamId player) => actor.ActorRef.Tell(new LiveActor.PlayerChanged(player));
     public void DeviceRevoked(Guid device) => actor.ActorRef.Tell(new LiveActor.DeviceRevoked(device));
     public void NewerProgress(Guid world, VersionId version, SteamId by) => actor.ActorRef.Tell(new LiveActor.NewerProgress(world, version, by));
     public void Tick() => actor.ActorRef.Tell(LiveActor.Tick.Instance);
@@ -41,7 +41,7 @@ sealed class LiveActor : ReceiveActor
     public sealed record GroupChanged(Guid Group);
     public sealed record MemberAdded(Guid Group, SteamId Player);
     public sealed record MemberRemoved(Guid Group, SteamId Player);
-    public sealed record PlayerRenamed(SteamId Player);
+    public sealed record PlayerChanged(SteamId Player);
     public sealed record DeviceRevoked(Guid Device);
     public sealed record NewerProgress(Guid World, VersionId Version, SteamId By);
     public sealed class Tick { public static readonly Tick Instance = new(); }
@@ -102,7 +102,7 @@ sealed class LiveActor : ReceiveActor
             foreach (var connection in Of(m.Player)) Send(connection, new GroupRemoved(m.Group));
             await SendGroup(m.Group);
         });
-        On<PlayerRenamed>(async m =>
+        On<PlayerChanged>(async m =>
         {
             var groups = await db.Groups.Find(g => g.Members.Any(x => x.SteamId == m.Player.Text())).ToListAsync();
             var members = groups.SelectMany(g => g.Members).Select(x => x.SteamId).ToHashSet();

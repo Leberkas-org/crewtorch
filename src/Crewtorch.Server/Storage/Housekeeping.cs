@@ -29,6 +29,8 @@ sealed class Housekeeping(Database db, WorldGateway worlds, ChunkStore chunks, T
     public async Task Run(CancellationToken stop)
     {
         foreach (var world in await db.Worlds.Find(_ => true).Project(w => w.Id).ToListAsync(stop)) await worlds.Ask(new ApplyRetention(world));
+        var members = await db.MembersOfAnyCrew(stop);
+        await db.Pictures.DeleteManyAsync(p => !members.Contains(p.SteamId), stop);
         var (versions, removed) = await chunks.CleanUp(stop);
         if (versions + removed > 0) log.LogInformation("Removed {Versions} unfinished versions and {Chunks} unused chunks.", versions, removed);
     }
