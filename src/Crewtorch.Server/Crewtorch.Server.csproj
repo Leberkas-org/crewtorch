@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="SourceAddress" Value="$(SourceAddress)" />
+    <EmbeddedResource Include="Web/*" LogicalName="%(Filename)%(Extension)" />
     <PackageReference Include="Akka.Hosting" />
     <PackageReference Include="MongoDB.Driver" />
     <ProjectReference Include="../Crewtorch.Core/Crewtorch.Core.csproj" />

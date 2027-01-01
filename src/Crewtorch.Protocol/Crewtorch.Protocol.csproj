@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="Web/*" LogicalName="%(Filename)%(Extension)" />
     <ProjectReference Include="../Crewtorch.Core/Crewtorch.Core.csproj" />
   </ItemGroup>
 </Project>

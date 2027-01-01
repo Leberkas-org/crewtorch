@@ -22,15 +22,15 @@ static class AuthRoutes
         options.AddPolicy(RateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress,
             _ => new FixedWindowRateLimiterOptions { PermitLimit = AttemptsPerMinute, Window = TimeSpan.FromMinutes(1) }));
-        options.OnRejected = async (context, _) => await new Problem(
-            "Too many attempts. Wait a minute.", 429, Codes.TooManyRequests).ToResult().ExecuteAsync(context.HttpContext);
+        options.OnRejected = async (context, _) => await ProblemResults.Write(context.HttpContext,
+            new("Too many attempts. Wait a minute.", 429, Codes.TooManyRequests));
     }
 
     public static void Map(IEndpointRouteBuilder open, IEndpointRouteBuilder signedIn)
     {
         var auth = open.MapGroup("/auth").RequireRateLimiting(RateLimit);
-        auth.MapGet("/start", Start);
-        auth.MapGet("/callback", Callback);
+        auth.MapGet("/start", Start).WithMetadata(new OpenedInBrowser());
+        auth.MapGet("/callback", Callback).WithMetadata(new OpenedInBrowser());
         auth.MapPost("/token", Exchange);
 
         signedIn.MapGet("/me", GetMe);

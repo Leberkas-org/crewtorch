@@ -67,6 +67,7 @@ public sealed partial class TextTests
 
     [Theory]
     [InlineData("https://crew.example/invite#abc", "https://crew.example/", "abc", null)]
+    [InlineData("https://crew.example/invite/de#abc", "https://crew.example/", "abc", null)]
     [InlineData("  crew.example ", "https://crew.example/", null, null)]
     [InlineData("crew.example:8443/invite#abc", "https://crew.example:8443/", "abc", null)]
     [InlineData("http://localhost:18080", "http://localhost:18080/", null, null)]

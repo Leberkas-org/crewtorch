@@ -13,6 +13,8 @@ services:
       CREWTORCH_MAX_VERSION_MB: ${CREWTORCH_MAX_VERSION_MB:-}
       CREWTORCH_GROUP_LIMIT_MB: ${CREWTORCH_GROUP_LIMIT_MB:-}
       CREWTORCH_STEAM_API_KEY: ${CREWTORCH_STEAM_API_KEY:-}
+      CREWTORCH_IMPRINT: ${CREWTORCH_IMPRINT:-}
+      CREWTORCH_PRIVACY: ${CREWTORCH_PRIVACY:-}
       # The server has no open port, so only containers in the proxy network can reach it. These are Docker's own ranges.
       CREWTORCH_TRUSTED_PROXIES: ${CREWTORCH_TRUSTED_PROXIES:-172.16.0.0/12,192.168.0.0/16,10.0.0.0/8}
     networks: [proxy, data]

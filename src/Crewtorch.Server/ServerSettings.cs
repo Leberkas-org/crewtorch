@@ -6,6 +6,9 @@ namespace Crewtorch.Server;
 
 sealed class InvalidSettingException(string name, string problem) : Exception($"{name} {problem}");
 
+/// <summary>The details for the Impressum or the additions to the privacy policy, or the address of an own page instead.</summary>
+sealed record OwnerPage(Uri? Address, string? Text);
+
 sealed record ServerSettings(
     string PublicUrl,
     string MongoDb,
@@ -17,7 +20,9 @@ sealed record ServerSettings(
     long GroupLimitBytes,
     Version MinimumAppVersion,
     string? SteamApiKey,
-    ImmutableList<IPNetwork> TrustedProxies)
+    ImmutableList<IPNetwork> TrustedProxies,
+    OwnerPage? Imprint,
+    OwnerPage? Privacy)
 {
     /// <summary>Room for finishing what is going on when a group reaches its limit.</summary>
     public long GroupHardLimitBytes => GroupLimitBytes + 4 * MaxVersionBytes;
@@ -33,6 +38,16 @@ sealed record ServerSettings(
         long Number(string name, long missing, long smallest, long largest) => Get(name) is not { } text ? missing
             : long.TryParse(text, out var number) && number >= smallest && number <= largest ? number
             : throw new InvalidSettingException("CREWTORCH_" + name, $"must be a number from {smallest} to {largest}.");
+
+        OwnerPage? Owner(string name)
+        {
+            if (Get(name) is not { } text) return null;
+            // Not every tool for containers can pass real line breaks.
+            if (!text.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !text.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                return new(null, text.Replace("\\n", "\n").ReplaceLineEndings("\n"));
+            return !text.Any(char.IsWhiteSpace) && Uri.TryCreate(text, UriKind.Absolute, out var address) ? new(address, null)
+                : throw new InvalidSettingException("CREWTORCH_" + name, "is not a valid web address.");
+        }
 
         var publicUrl = Parse("PUBLIC_URL", "", text =>
             Uri.TryCreate(text, UriKind.Absolute, out var url) && url.Scheme is "https" or "http" && url is { Query: "", Fragment: "" }
@@ -68,6 +83,8 @@ sealed record ServerSettings(
                     networks = networks.Add(network);
                 }
                 return networks;
-            }));
+            }),
+            Owner("IMPRINT"),
+            Owner("PRIVACY"));
     }
 }

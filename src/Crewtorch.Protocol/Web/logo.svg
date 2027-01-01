@@ -1,0 +1,6 @@
+<svg width="0" height="0" class="defs" aria-hidden="true"><defs>
+<mask id="cut" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="100"><rect width="100" height="100" fill="#fff"/><rect x="39" y="60" width="22" height="40" fill="#000"/></mask>
+<g id="flame"><path d="M50 12C55 30 77 41 77 63A27 27 0 0 1 23 63C23 50 32 44 35 32C40 37 43 41 45 46C51 37 51 24 50 12Z" fill="#FF5A1F"/><path d="M51 50C54 59 63 63 63 73A13 13 0 0 1 37 73C37 64 47 60 51 50Z" fill="#FFB627"/></g>
+<g id="handle"><path d="M37 58H63L58 68H42Z"/><path d="M44 71H56L54 98H46Z"/></g>
+<g id="lit"><use href="#handle" class="handle"/><use href="#flame" transform="translate(50 37) scale(.44) translate(-50 -51)"/></g>
+</defs></svg>

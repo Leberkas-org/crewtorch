@@ -19,10 +19,13 @@ public sealed class SignInTests(Mongo mongo) : IClassFixture<Mongo>
         using var api = new ServerApi(new("http://localhost"), null, server.Server.CreateHandler());
         using var local = new HttpClient();
         var pages = new List<string>();
-        var signedIn = await SteamSignIn.Run(api, "Anna's PC", page => _ = Task.Run(async () =>
+        var browsing = Task.CompletedTask;
+        var signedIn = await SteamSignIn.Run(api, "Anna's PC", page => browsing = Task.Run(async () =>
         {
             var port = QueryHelpers.ParseQuery(page.Query)["port"];
+            local.DefaultRequestHeaders.Add("Accept-Language", "de-DE,en;q=0.5");
             pages.Add(await local.GetStringAsync($"http://127.0.0.1:{port}/?code=wrong"));
+            local.DefaultRequestHeaders.Remove("Accept-Language");
             using (var noise = new TcpClient("127.0.0.1", int.Parse(port!))) noise.GetStream().Write("GET /favicon.ico HTTP/1.1\r\n\r\n"u8);
             var browser = server.Browser();
             var steam = (await browser.GetAsync(page.PathAndQuery)).Headers.Location!;
@@ -30,9 +33,11 @@ public sealed class SignInTests(Mongo mongo) : IClassFixture<Mongo>
                 FakeSteam.SignIn(steam.ToString(), TestServer.Admin)));
             pages.Add(await local.GetStringAsync(back.Headers.Location));
         }), new CancellationTokenSource(TimeSpan.FromSeconds(20)).Token);
+        await browsing;
 
         Assert.Equal(TestServer.Admin.ToString(), signedIn.SteamId);
-        Assert.Contains("did not work", pages[0]);
+        Assert.Equal(WebPage.SignInFailed("de").Html, pages[0]);
+        Assert.Equal(WebPage.SignInWorked("en").Html, pages[1]);
         using var me = new ServerApi(new("http://localhost"), signedIn.Token, server.Server.CreateHandler());
         Assert.True((await me.Me()).IsServerAdmin);
 

@@ -44,8 +44,23 @@ public class SettingsTests
     [InlineData("GROUP_LIMIT_MB", "-5")]
     [InlineData("MINIMUM_APP_VERSION", "new")]
     [InlineData("TRUSTED_PROXIES", "traefik")]
+    [InlineData("IMPRINT", "https://")]
+    [InlineData("IMPRINT", "https://anna.example/my imprint")]
+    [InlineData("PRIVACY", "http://?")]
     public void Wrong_setting_is_named(string name, string value) =>
         Assert.Contains("CREWTORCH_" + name, Assert.Throws<InvalidSettingException>(() => Read((name, value))).Message);
+
+    [Theory]
+    [InlineData("IMPRINT")]
+    [InlineData("PRIVACY")]
+    public void Page_of_the_owner_is_a_text_or_an_address(string name)
+    {
+        OwnerPage? Page(string value) => name == "IMPRINT" ? Read((name, value)).Imprint : Read((name, value)).Privacy;
+        Assert.Null(Page(" "));
+        Assert.Equal(new(null, "Anna\nRoad 1\n\n1010 Town"), Page("Anna\\nRoad 1\r\n\n1010 Town "));
+        Assert.Equal(new(new("https://anna.example/imprint"), null), Page("https://anna.example/imprint"));
+        Assert.Equal(new(null, "See https://anna.example"), Page("See https://anna.example"));
+    }
 }
 
 public class OperationTests(Mongo mongo) : IClassFixture<Mongo>

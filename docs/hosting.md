@@ -26,6 +26,9 @@ All of them go into `.env`. Run `docker compose up -d` afterwards.
 - `CREWTORCH_MAX_VERSION_MB`: the largest save. Default 1024.
 - `CREWTORCH_GROUP_LIMIT_MB`: storage per crew. Default 20480.
 - `CREWTORCH_STEAM_API_KEY`: use the names from Steam instead of names players choose.
+- `CREWTORCH_IMPRINT`: your name, address and mail address, with `\n` for a new line. The server then has an Impressum and a privacy policy. Have them checked if you depend on them.
+- `CREWTORCH_PRIVACY`: added to the privacy policy, such as your hosting company, backups and logs of your proxy.
+- Both can be a web address instead, if you have pages of your own.
 - `CREWTORCH_TRUSTED_PROXIES`: only needed when the log says that your proxy is not listed.
 
 ## Backup

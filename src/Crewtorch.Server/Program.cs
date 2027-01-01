@@ -28,6 +28,7 @@ catch (InvalidSettingException e)
 
 var services = builder.Services;
 services.AddSingleton(settings);
+services.AddSingleton<Pages>();
 services.AddSingleton(TimeProvider.System);
 services.AddSingleton<Database>();
 services.AddSingleton<ChunkStore>();
@@ -116,7 +117,7 @@ app.MapGet("/health", async (Database db, CancellationToken stop) =>
         return Results.Json(new { status = "database does not answer" }, statusCode: 503);
     }
 });
-Pages.Map(app);
+app.Services.GetRequiredService<Pages>().Map(app);
 
 var open = app.MapGroup("/v1");
 var signedIn = app.MapGroup("/v1").RequireAuthorization();

@@ -24,22 +24,22 @@ public static class SteamSignIn
         while (true)
         {
             using var browser = await listener.AcceptTcpClientAsync(patience.Token);
-            if (await ReadCode(browser, patience.Token) is not { } code) continue;
+            if (await ReadCode(browser, patience.Token) is not var (code, language)) continue;
             try
             {
                 var signedIn = await api.Exchange(new(code, secret, deviceName), patience.Token);
-                await Answer(browser, "You are signed in. You can close this page and go back to Crewtorch.", patience.Token);
+                await Answer(browser, WebPage.SignInWorked(language), patience.Token);
                 return signedIn;
             }
             catch (RefusedException)
             {
                 // Somebody else on this PC can call the port too. Only the right code ends the waiting.
-                await Answer(browser, "This did not work. Start again in Crewtorch.", patience.Token);
+                await Answer(browser, WebPage.SignInFailed(language), patience.Token);
             }
         }
     }
 
-    static async Task<string?> ReadCode(TcpClient browser, CancellationToken stop)
+    static async Task<(string Code, string Language)?> ReadCode(TcpClient browser, CancellationToken stop)
     {
         using var soon = CancellationTokenSource.CreateLinkedTokenSource(stop);
         soon.CancelAfter(TimeSpan.FromSeconds(5));
@@ -47,17 +47,20 @@ public static class SteamSignIn
         {
             var buffer = new byte[8192];
             var length = 0;
-            while (length < buffer.Length && !buffer.AsSpan(0, length).Contains((byte)'\n'))
+            while (length < buffer.Length && buffer.AsSpan(0, length).IndexOf("\r\n\r\n"u8) < 0)
             {
                 var read = await browser.GetStream().ReadAsync(buffer.AsMemory(length), soon.Token);
                 if (read == 0) break;
                 length += read;
             }
             const string start = "GET /?code=";
-            var line = Encoding.ASCII.GetString(buffer, 0, length).Split('\r', '\n')[0];
+            const string accepts = "Accept-Language:";
+            var lines = Encoding.ASCII.GetString(buffer, 0, length).Split("\r\n");
+            var line = lines[0];
             if (!line.StartsWith(start, StringComparison.Ordinal)) return null;
             var code = line[start.Length..].Split(' ', '&')[0];
-            return code.Length is > 0 and <= 128 && code.All(char.IsAsciiLetterOrDigit) ? code : null;
+            if (code.Length is 0 or > 128 || !code.All(char.IsAsciiLetterOrDigit)) return null;
+            return (code, WebPage.LanguageFor(lines.FirstOrDefault(l => l.StartsWith(accepts, StringComparison.OrdinalIgnoreCase))?[accepts.Length..]));
         }
         catch (Exception e) when (e is IOException || (e is OperationCanceledException && !stop.IsCancellationRequested))
         {
@@ -65,11 +68,11 @@ public static class SteamSignIn
         }
     }
 
-    static async Task Answer(TcpClient browser, string text, CancellationToken stop)
+    static async Task Answer(TcpClient browser, WebPage page, CancellationToken stop)
     {
-        var body = Encoding.UTF8.GetBytes(
-            $"<!doctype html><meta charset=utf-8><title>Crewtorch</title><body style='font:18px system-ui;margin:20vh auto;max-width:30em'>{text}");
-        var head = $"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n";
+        var body = Encoding.UTF8.GetBytes(page.Html);
+        var head = $"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {body.Length}\r\nConnection: close\r\n"
+            + string.Concat(page.Headers.Select(h => $"{h.Name}: {h.Value}\r\n")) + "\r\n";
         try
         {
             await browser.GetStream().WriteAsync((byte[])[.. Encoding.ASCII.GetBytes(head), .. body], stop);

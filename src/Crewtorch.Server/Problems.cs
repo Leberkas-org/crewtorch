@@ -40,8 +40,20 @@ sealed class ProblemException(Problem problem) : Exception(problem.Title)
     public static ProblemException NotAdmin() => new(403, Codes.NotAdmin, "Only an admin can do this.");
 }
 
+/// <summary>Marks an address that people open in a browser, so that a problem there becomes a page.</summary>
+sealed class OpenedInBrowser;
+
 static class ProblemResults
 {
+    public static Task Write(HttpContext context, Problem problem)
+    {
+        if (!IsPage(context)) return problem.ToResult().ExecuteAsync(context);
+        var page = context.RequestServices.GetRequiredService<Pages>().SignInFailed(Pages.LanguageOf(context), problem);
+        return Pages.Show(page, problem.Status).ExecuteAsync(context);
+    }
+
+    static bool IsPage(HttpContext context) => context.GetEndpoint()?.Metadata.GetMetadata<OpenedInBrowser>() is not null;
+
     public static IResult ToResult(this Problem problem) =>
         Results.Json(problem, ProtocolJson.Default.Problem, "application/problem+json", problem.Status);
 
@@ -51,7 +63,9 @@ static class ProblemResults
         try
         {
             await next(context);
-            return;
+            // Outside of development, a wrong address is refused without an exception and without any content.
+            if (context.Response is not { StatusCode: 400, HasStarted: false } || !IsPage(context)) return;
+            problem = new("The request is not valid.", 400, Codes.InvalidRequest);
         }
         catch (ProblemException e)
         {
@@ -75,6 +89,6 @@ static class ProblemResults
             log.LogError(e, "Unexpected error.");
             problem = new("Unexpected error.", 500, Codes.ServerError);
         }
-        if (!context.Response.HasStarted) await problem.ToResult().ExecuteAsync(context);
+        if (!context.Response.HasStarted) await Write(context, problem);
     }
 }

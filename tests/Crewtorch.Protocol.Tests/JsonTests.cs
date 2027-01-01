@@ -8,8 +8,9 @@ namespace Crewtorch.Protocol.Tests;
 
 public class JsonTests
 {
+    // Everything the app and the server send each other. Pages are for browsers.
     public static TheoryData<Type> Records => [.. typeof(ProtocolJson).Assembly.GetExportedTypes()
-        .Where(t => t is { IsClass: true, IsAbstract: false } && t != typeof(ProtocolJson))];
+        .Where(t => t is { IsClass: true, IsAbstract: false } && t != typeof(ProtocolJson) && t != typeof(WebPage))];
 
     [Theory]
     [MemberData(nameof(Records))]
