@@ -91,7 +91,7 @@ public sealed class AbuseTests(Mongo mongo) : IClassFixture<Mongo>
         hook.BeforeReplace = async () =>
         {
             removal = anna.Delete($"/v1/groups/{group}/members/{ben.SteamId}");
-            while (await server.Db.Groups.Find(g => g.Id == group && g.Members.Any(m => m.SteamId == ben.SteamId)).AnyAsync()) await Task.Delay(10);
+            await Patient.Until(async () => !await server.Db.Groups.Find(g => g.Id == group && g.Members.Any(m => m.SteamId == ben.SteamId)).AnyAsync(), "removed");
         };
         await ben.Send(HttpMethod.Post, $"{Friend.Url(world)}/host", new TakeHostingRequest(Guid.NewGuid(), Guid.NewGuid()));
         await removal;
@@ -124,21 +124,19 @@ public sealed class AbuseTests(Mongo mongo) : IClassFixture<Mongo>
         var (anna, _, _, _) = await server.Friends();
         using var line = await (await server.SignIn(76561198000000009)).Connect();
         await line.Next<Snapshot>();
-        await Assert.ThrowsAnyAsync<Exception>(async () =>
+        var closed = await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
-            for (var i = 0; i < 1000; i++)
-            {
-                await line.Send(new HostStatus(Guid.NewGuid(), Guid.NewGuid(), HostActivity.Playing));
-                if (i % 50 == 0) await Task.Delay(20);
-            }
+            for (var i = 0; i < 1000; i++) await line.Send(new HostStatus(Guid.NewGuid(), Guid.NewGuid(), HostActivity.Playing));
+            await line.Closed();
+            throw new IOException("closed");
         });
+        Assert.IsNotAssignableFrom<OperationCanceledException>(closed); // That would be our own patience.
         // One player with very many connections: the oldest ones are closed.
         var lines = new List<LiveLine>();
         for (var i = 0; i < 12; i++)
         {
             lines.Add(await anna.Connect());
-            if (i > 1) await lines[i].Next<Snapshot>();
-            else await Task.Delay(100);
+            await lines[i].Next<Snapshot>();
             server.Clock.Advance(TimeSpan.FromSeconds(1));
         }
         await lines[0].Closed();
@@ -152,7 +150,7 @@ public sealed class AbuseTests(Mongo mongo) : IClassFixture<Mongo>
         using var server = new TestServer(mongo.ConnectionString);
         var (anna, ben, _, group) = await server.Friends();
         // A real connection, because only that one gets stuck when nobody reads.
-        using var real = new TestServer(mongo.ConnectionString) { DatabaseName = server.DatabaseName };
+        using var real = new TestServer(mongo.ConnectionString, ("Logging:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics", "Information")) { DatabaseName = server.DatabaseName };
         real.UseKestrel(0);
         real.StartServer();
         var port = real.ClientOptions.BaseAddress.Port;
@@ -171,12 +169,12 @@ public sealed class AbuseTests(Mongo mongo) : IClassFixture<Mongo>
 
         http.DefaultRequestHeaders.Authorization = new("Bearer", ben.Token);
         foreach (var device in await talker.Get<System.Collections.Immutable.ImmutableList<Device>>("/v1/devices")) await talker.Delete("/v1/devices/" + device.Id);
-        await Task.Delay(TimeSpan.FromSeconds(7));
+        await Patient.Until(() => real.Log.Any(l => l.Contains("Request finished") && l.Contains("/v1/live")), "the server gives up");
         // If the server still waited for this app, reading now would bring everything up to an orderly end.
         await Assert.ThrowsAsync<WebSocketException>(async () =>
         {
             var buffer = new byte[1 << 16];
-            while ((await socket.ReceiveAsync(buffer, new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token)).MessageType != WebSocketMessageType.Close) { }
+            while ((await socket.ReceiveAsync(buffer, Patient.Token)).MessageType != WebSocketMessageType.Close) { }
         });
     }
 

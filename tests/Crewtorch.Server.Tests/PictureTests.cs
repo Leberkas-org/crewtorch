@@ -21,28 +21,21 @@ public sealed class PictureTests(Mongo mongo) : IClassFixture<Mongo>, IDisposabl
     static async Task<string?> PictureOf(Friend asking, ulong player) =>
         (await asking.Get<System.Collections.Immutable.ImmutableList<Group>>("/v1/groups")).SelectMany(g => g.Members).First(m => m.Player.SteamId == player.ToString()).Player.Picture;
 
-    static async Task Until(Func<Task<bool>> fits, string what)
-    {
-        for (var i = 0; i < 500; i++, await Task.Delay(20)) if (await fits()) return;
-        throw new TimeoutException("Not reached: " + what);
-    }
-
     static Task Shows(Friend asking, ulong player, byte[]? image) =>
-        Until(async () => await PictureOf(asking, player) == (image is null ? null : Hash(image)), image is null ? "no picture" : "the picture");
+        Patient.Until(async () => await PictureOf(asking, player) == (image is null ? null : Hash(image)), image is null ? "no picture" : "the picture");
 
     Task Looked(ulong player, int times) =>
-        Until(() => Task.FromResult(Steam.PictureRequests.Count(r => r.AbsolutePath.Contains(player.ToString())) == times), $"{times} looks");
+        Patient.Until(() => Task.FromResult(Steam.PictureRequests.Count(r => r.AbsolutePath.Contains(player.ToString())) == times), $"{times} looks");
 
-    Task NextDay() => NextHours(26);
+    void NextDay() => server.Clock.Advance(TimeSpan.FromHours(26));
 
-    /// <summary>In steps in which the server can follow.</summary>
-    async Task NextHours(int hours)
+    /// <summary>Players are looked at one after another, so everybody who was waiting had their turn before Cleo.</summary>
+    async Task EverybodyHadATurn()
     {
-        for (var i = 0; i < hours; i++)
-        {
-            server.Clock.Advance(TimeSpan.FromHours(1));
-            await Task.Delay(10);
-        }
+        int Looks() => Steam.PictureRequests.Count(r => r.AbsolutePath.Contains(TestServer.Cleo.ToString()));
+        var before = Looks();
+        server.Services.GetRequiredService<PictureService>().LookSoon(new(TestServer.Cleo), always: true);
+        await Patient.Until(() => Looks() > before, "Cleo's turn");
     }
 
     [Fact]
@@ -88,9 +81,9 @@ public sealed class PictureTests(Mongo mongo) : IClassFixture<Mongo>, IDisposabl
         await Shows(anna, TestServer.Ben, First);
         Steam.Show(TestServer.Ben, Second);
         server.Clock.Advance(TimeSpan.FromHours(3));
-        await Task.Delay(200);
+        await EverybodyHadATurn();
         Assert.Equal(Hash(First), await PictureOf(anna, TestServer.Ben));
-        await NextDay();
+        NextDay();
         await Shows(anna, TestServer.Ben, Second);
     }
 
@@ -102,7 +95,10 @@ public sealed class PictureTests(Mongo mongo) : IClassFixture<Mongo>, IDisposabl
         await Shows(anna, TestServer.Ben, First);
         await Looked(TestServer.Ben, 1);
         Steam.OnPicture = _ => Task.FromResult<HttpResponseMessage?>(new(HttpStatusCode.InternalServerError));
-        await NextDay();
+        NextDay();
+        await Looked(TestServer.Ben, 2);
+        server.Clock.Advance(TimeSpan.FromHours(3));
+        await EverybodyHadATurn();
         await Looked(TestServer.Ben, 2); // And not once an hour.
         Assert.Equal(Hash(First), await PictureOf(anna, TestServer.Ben));
     }
@@ -114,7 +110,7 @@ public sealed class PictureTests(Mongo mongo) : IClassFixture<Mongo>, IDisposabl
         var (anna, _, _, _) = await server.Friends();
         await Shows(anna, TestServer.Ben, First);
         Steam.Profiles[TestServer.Ben] = "https://avatars.akamai.steamstatic.com/fef49e7fa7e1997310d705b2a6158ff8dc1cdfeb_full.jpg";
-        await NextDay();
+        NextDay();
         await Shows(anna, TestServer.Ben, null);
     }
 
@@ -122,16 +118,16 @@ public sealed class PictureTests(Mongo mongo) : IClassFixture<Mongo>, IDisposabl
     public async Task Steam_is_left_alone_for_an_hour_after_it_refused()
     {
         var (anna, _, _, _) = await server.Friends();
-        await Until(() => Task.FromResult(Steam.PictureRequests.Count == 3), "everybody was looked up");
+        await Patient.Until(() => Task.FromResult(Steam.PictureRequests.Count == 3), "everybody was looked up");
         Steam.Show(TestServer.Ben, First);
         Steam.OnPicture = _ => Task.FromResult<HttpResponseMessage?>(new(HttpStatusCode.TooManyRequests));
         server.Clock.Advance(TimeSpan.FromHours(25));
-        await Until(() => Task.FromResult(Steam.PictureRequests.Count == 4), "one more request");
-        await Task.Delay(1500);
+        await Patient.Until(() => Task.FromResult(Steam.PictureRequests.Count == 4), "one more request");
+        await Task.Delay(1500); // A slow machine cannot fail here. It only sees less.
         Assert.Equal(4, Steam.PictureRequests.Count);
 
         Steam.OnPicture = _ => Task.FromResult<HttpResponseMessage?>(null);
-        await NextHours(3);
+        server.Clock.Advance(TimeSpan.FromHours(3));
         await Shows(anna, TestServer.Ben, First);
     }
 
@@ -141,7 +137,7 @@ public sealed class PictureTests(Mongo mongo) : IClassFixture<Mongo>, IDisposabl
         var never = new TaskCompletionSource<HttpResponseMessage?>();
         Steam.OnPicture = _ => never.Task;
         var friends = server.Friends();
-        Assert.Same(friends, await Task.WhenAny(friends, Task.Delay(TimeSpan.FromSeconds(10))));
+        Assert.Same(friends, await Task.WhenAny(friends, Task.Delay(Patient.Longest)));
         await friends;
         never.SetResult(null);
     }

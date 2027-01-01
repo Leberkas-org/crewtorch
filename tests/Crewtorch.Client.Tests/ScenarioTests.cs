@@ -43,14 +43,10 @@ public abstract class ScenarioTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncL
     private protected async Task<byte[]> Head() => Shape.Content(await anna.Friend.Download(group, (await anna.Friend.Look(shared)).Head));
     private protected async Task IsHead(uint tick, string body)
     {
-        for (var i = 0; i < 500 && !(await Head()).SequenceEqual(TestFolder.Save(tick, body)); i++) await Task.Delay(10);
-        Assert.Equal(Encoding.UTF8.GetString(TestFolder.Save(tick, body)), Encoding.UTF8.GetString(await Head()));
+        var (wanted, now) = (Encoding.UTF8.GetString(TestFolder.Save(tick, body)), "");
+        await Patient.Until(async () => (now = Encoding.UTF8.GetString(await Head())) == wanted, () => $"{wanted} is the newest save. Now: {now}");
     }
-    private protected static async Task Eventually(Func<bool> fits, string what)
-    {
-        for (var i = 0; i < 1000; i++, await Task.Delay(10)) if (fits()) return;
-        throw new TimeoutException("Not reached: " + what);
-    }
+    private protected static Task Eventually(Func<bool> fits, string what) => Patient.Until(fits, what);
 
     /// <summary>Anna plays offline, Ben takes over and plays too, then Anna comes back.</summary>
     private protected async Task Mismatch()
@@ -61,9 +57,8 @@ public abstract class ScenarioTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncL
         anna.Cable.Unplug();
         anna.Save(250, "anna offline");
         await anna.Until(world, s => s.HasUnsentSave, "unsent");
-        server.Clock.Advance(TimeSpan.FromMinutes(5)); // The server believes only now that Anna is gone.
+        await ben.SeesHostOffline(world, server);
         var session = (await ben.Friend.Look(shared)).Hosting!.SessionId;
-        await ben.Until(world, s => s.World?.Hosting is { Activity: HostActivity.Offline } && ben.Client.State.IsOnline, "sees that Anna is offline");
         await ben.Ask(world, new Wish.TakeOver(session));
         await ben.Until(world, Phase.Ready);
         ben.Play.Start();
@@ -115,7 +110,7 @@ public class HostingTests(Mongo mongo) : ScenarioTests(mongo)
     public async Task A_save_right_before_handing_back_is_uploaded_first()
     {
         await anna.Host(world);
-        await Task.Delay(100); // The app has looked at the file and found it unchanged.
+        await anna.Play.Looks(); // And found the file unchanged.
         anna.Put(TestFolder.Save(200, "last"));
         await anna.Ask(world, new Wish.HandBack());
         await IsHead(200, "last");
@@ -191,8 +186,9 @@ public class HostingTests(Mongo mongo) : ScenarioTests(mongo)
         foreach (uint tick in new uint[] { 200, 300, 400 })
         {
             anna.Save(tick, "save");
-            await Task.Delay(200);
+            await Eventually(() => anna.Notes(world).Queue.LastOrDefault()?.Info.Progress == tick, "seen");
         }
+        await anna.Play.Looks();
         Assert.DoesNotContain(anna.Cable.Sent, s => s.EndsWith("/runs"));
         anna.Play.Close();
         await IsHead(400, "save");
@@ -211,7 +207,7 @@ public class ConnectionTests(Mongo mongo) : ScenarioTests(mongo)
         for (uint i = 1; i <= 12; i++)
         {
             anna.Save(200 + i, "offline " + i);
-            await Task.Delay(120);
+            await Eventually(() => anna.Notes(world).Queue.LastOrDefault()?.Info.Progress == 200 + i, "seen");
         }
         await anna.Until(world, s => s.HasUnsentSave, "waiting");
         anna.Play.Close();
@@ -322,8 +318,7 @@ public class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         Assert.Equal(1, (await anna.Friend.History(shared)).Count(v => v.Kind == VersionKind.SideCopy));
         Assert.Contains("Close", (await anna.Client.Ask(world, new Wish.PushMine()))?.ToString());
         anna.Play.Close();
-        await Task.Delay(100);
-        Assert.Contains("Ben is hosting", (await anna.Client.Ask(world, new Wish.PushMine()))?.ToString());
+        await Patient.Until(async () => (await anna.Client.Ask(world, new Wish.PushMine()))?.ToString().Contains("Ben is hosting") == true, "refused because of Ben");
         Assert.True(anna.Has()); // Stays while the choice is open.
 
         ben.Play.Close();
@@ -360,7 +355,7 @@ public class ChoiceTests(Mongo mongo) : ScenarioTests(mongo)
         anna.Play.Save(anna.InGame(), private_);
         var status = await anna.Until(world, Question.IsItTheSharedWorld);
         Assert.Contains("different save", status.Message?.ToString());
-        await Task.Delay(200);
+        await anna.Play.Looks();
         await IsHead(100, "start");
         await anna.Ask(world, new Wish.ItIsAnotherWorld());
         anna.Play.Close();
@@ -521,11 +516,7 @@ public sealed class FolderHostingTests(Mongo mongo) : HostingTests(mongo)
         // Every file is complete, so nobody can see that they do not belong together.
         File.WriteAllText(Path.Combine(anna.InGame(), "Things", "0.json"), """{ "from": "the next save" }""");
         anna.Play.Close();
-        for (var i = 0; (await anna.Friend.Look(shared)).Head.Id == good.Id; i++)
-        {
-            Assert.True(i < 200);
-            await Task.Delay(50);
-        }
+        await Patient.Until(async () => (await anna.Friend.Look(shared)).Head.Id != good.Id, "the mixed save is uploaded");
         Assert.Contains(await anna.Friend.Get<ImmutableList<Protocol.Version>>($"/v1/groups/{group}/worlds/{world}/versions"), v => v.Id == good.Id);
     }
 

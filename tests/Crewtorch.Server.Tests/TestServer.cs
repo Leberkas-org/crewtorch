@@ -202,7 +202,7 @@ sealed class Friend(TestServer server, HttpClient http, SignedIn signedIn)
 
 sealed class LiveLine(WebSocket socket) : IDisposable
 {
-    static CancellationToken Soon => new CancellationTokenSource(TimeSpan.FromSeconds(10)).Token;
+    static CancellationToken Soon => Patient.Token;
 
     public Task Send(LiveMessage message) =>
         socket.SendAsync(JsonSerializer.SerializeToUtf8Bytes(message, ProtocolJson.Default.LiveMessage), WebSocketMessageType.Text, true, Soon);

@@ -8,7 +8,7 @@
     <PackageReference Include="xunit.runner.visualstudio" />
     <ProjectReference Include="../../src/Crewtorch.Client/Crewtorch.Client.csproj" />
     <ProjectReference Include="../../src/Crewtorch.Server/Crewtorch.Server.csproj" />
-    <Compile Include="../Crewtorch.Server.Tests/TestServer.cs;../Crewtorch.Server.Tests/FakeSteam.cs;../Crewtorch.Server.Tests/Mongo.cs" LinkBase="Server" />
+    <Compile Include="../Crewtorch.Server.Tests/TestServer.cs;../Crewtorch.Server.Tests/FakeSteam.cs;../Crewtorch.Server.Tests/Mongo.cs;../Crewtorch.Server.Tests/Patient.cs" LinkBase="Server" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

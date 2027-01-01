@@ -31,12 +31,6 @@ static class Ui
     public static Task Run(Func<Task> test) => Session.Dispatch(async () => { await test(); return true; }, default);
     public static Task Run(Action test) => Session.Dispatch(test, default);
 
-    public static async Task Until(Func<bool> fits, string what)
-    {
-        for (var i = 0; i < 700; i++, await Task.Delay(10)) if (fits()) return;
-        throw new TimeoutException("Not reached: " + what);
-    }
-
     /// <summary>For looking at the result: set CREWTORCH_SHOTS to a folder.</summary>
     public static void Shoot(this Window window, string name)
     {
@@ -117,7 +111,7 @@ sealed class TestApp : IAsyncDisposable
     }
 
     public WorldModel World => Model.Worlds.Single();
-    public Task Until(Func<bool> fits, string what) => Ui.Until(fits, $"{what}. Notice: {Model.Notice}. Saves: {string.Join(" / ", Model.Worlds.Select(w => $"{w.Title} ({w.Status.Phase}, {w.Status.World?.Hosting})"))}");
+    public Task Until(Func<bool> fits, string what) => Patient.Until(fits, () => $"{what}. Notice: {Model.Notice}. Saves: {string.Join(" / ", Model.Worlds.Select(w => $"{w.Title} ({w.Status.Phase}, {w.Status.World?.Hosting})"))}");
     public Task Shows(string title) => Until(() => Model.Worlds.Any(w => w.Title == title), title);
 
     public async Task Click(string label)

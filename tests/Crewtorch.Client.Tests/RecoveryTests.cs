@@ -79,7 +79,7 @@ public class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
             Assert.False(client.State.Worlds[world].IsMine);
             await anna.Friend.HandBack(shared, session, shared.Head.Id);
             await Eventually(() => client.State.Worlds[world].World?.Hosting is null, "free");
-            await Task.Delay(300);
+            await anna.Play.Looks();
             Assert.True(Shape.Exists(bens));
         }
         anna.StartApp(); // Anna's own notes are still there.
@@ -164,7 +164,7 @@ public class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         using (var other = new FileStream(Shape.FileIn(anna.InGame()), FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
         {
             other.Lock(300_000, 10);
-            await Task.Delay(1000);
+            await anna.Play.Looks();
             Assert.True(Directory.GetFiles(Path.Combine(anna.WorldFolder(world), "outbox")).Length <= 1);
             other.Unlock(300_000, 10);
         }
@@ -217,9 +217,8 @@ public class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         anna.Save(200, "a");
         await Eventually(() => anna.Notes(world).Queue.Count == 1, "queued");
         anna.Cable.Unplug();
-        server.Clock.Advance(TimeSpan.FromMinutes(5));
+        await ben.SeesHostOffline(world, server);
         var session = (await ben.Friend.Look(shared)).Hosting!.SessionId;
-        await ben.Until(world, s => s.World?.Hosting is { Activity: HostActivity.Offline } && ben.Client.State.IsOnline, "offline");
         await ben.Ask(world, new Wish.TakeOver(session));
         await ben.Until(world, s => s.IsMine, "took over"); // Only possible while Anna is offline.
         anna.Cable.Plug();
@@ -332,7 +331,7 @@ public class RecoveryTests(Mongo mongo) : ScenarioTests(mongo)
         await Eventually(() => anna.Notes(world).Library is { IsGivenUp: true }, "moved out");
         var mine = anna.Notes(world).Library!.VersionId;
         await server.Db.Versions.DeleteManyAsync(v => v.Id == mine);
-        await Task.Delay(300);
+        await anna.Play.Looks();
         Assert.Equal(Question.None, anna.Status(world)!.Question);
     }
 }

@@ -83,7 +83,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         Assert.Contains(app.Toasts, t => t.Title == "Done hosting Our valley?");
         app.Window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
         Assert.False(app.Model.HasQuestion);
-        await Task.Delay(300);
+        await ben.Play.Looks();
         Assert.NotNull((await Now()).Hosting); // No answer is not a yes.
         Assert.Equal("You are still hosting", app.World.Title);
 
@@ -102,7 +102,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         await anna.Host(world);
         await app.Until(() => app.World.World?.Hosting is not null, "sees Anna");
         await anna.StopApp();
-        await app.Until(() => { _ = Pass(TimeSpan.FromSeconds(10)); return app.World.Title == "Anna is hosting but offline"; }, "Anna is offline");
+        await ben.Passes(server, () => app.Model.IsOnline && app.World.Title == "Anna is hosting but offline");
         await app.Click("Take over");
         var question = app.Model.Question!;
         Assert.Equal("Take over from Anna?", question.Title);
@@ -132,8 +132,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         anna.Save(250, "anna offline");
         await app.Until(() => app.World.Status.HasUnsentSave && !app.Model.IsOnline, "offline");
         Assert.Contains("cannot be reached", app.World.Text);
-        await Pass(TimeSpan.FromMinutes(5));
-        await ben.Until(world, s => s.World?.Hosting is { Activity: HostActivity.Offline } && ben.Client.State.IsOnline, "Anna is gone");
+        await ben.SeesHostOffline(world, server);
         await ben.Ask(world, new Wish.TakeOver((await ben.Friend.Look(shared)).Hosting!.SessionId));
         await ben.Until(world, Phase.Ready);
         ben.Play.Start();
@@ -163,6 +162,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         Assert.Equal(["A", "B", "C"], app.World.Crew.Select(m => m.Initial));
         Assert.False(app.Model.IsOnline);
         await app.Model.FindUpdate();
+        await app.Until(() => app.Model.HasQuestion, "asked about the update"); // It comes after the first look at the save.
         await app.Click("At the next start"); // An open decision can wait, so it does not block an update.
         app.Window.Shoot("two-offline");
         await app.Click("Decide now");
@@ -191,7 +191,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         Assert.Equal("Is this still Our valley?", app.Model.Question!.Title);
         app.Window.Shoot("question-wrong");
         await app.Click("Decide later");
-        await Task.Delay(300);
+        await anna.Play.Looks();
         Assert.Equal(100, (await Now()).Head.Progress);
         await app.Click("Decide now");
         await app.Click("No, it is my own save");
@@ -281,7 +281,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         await app.Until(() => Row("Ben").IsAdmin, "Ben is an admin");
         await Do("Cleo", "Remove");
         Assert.Equal("Remove Cleo from the crew?", app.Model.Question!.Title);
-        await Task.Delay(100);
+        await app.Until(() => app.Window.FocusManager?.GetFocusedElement() is Button { Content: "Cancel" }, "the harmless button is chosen");
         app.Window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null); // Closes the question and removes nobody.
         await app.Until(() => !app.Model.HasQuestion, "closed");
         Assert.Equal(4, crew.Members.Count);
@@ -333,44 +333,49 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
     {
         Assert.Equal(ThemeVariant.Default, Application.Current!.RequestedThemeVariant); // The one of Windows.
         await app.Click("Settings");
-        ((SettingsModel)app.Model.Page).Theme = 2;
+        var page = (SettingsModel)app.Model.Page;
+        await app.Until(() => !page.Devices.IsEmpty, "devices");
+        app.Window.GetVisualDescendants().OfType<ComboBox>().Single(b => b.ItemCount == 3).SelectedIndex = 2;
+        Assert.Equal(ThemeVariant.Dark, app.Window.ActualThemeVariant);
+        await page.LoadDevices(); // Shows the whole page again, which must not bring back the old choice.
+        Dispatcher.UIThread.RunJobs();
         Assert.Equal(ThemeVariant.Dark, app.Window.ActualThemeVariant);
         await app.Stop();
         app.Begin();
         Assert.Equal(ThemeVariant.Dark, app.Window.ActualThemeVariant);
-        await app.Until(() => app.Model.Worlds.Any(w => w.World is not null), "connected");
+        await app.Until(() => app.Model.State.HasSnapshot && app.Model.Worlds.Any(w => w.World is not null), "connected");
 
         foreach (var look in new[] { 2, 1 })
         {
             var settings = new SettingsModel(app.Model) { Theme = look };
             app.Model.Go(settings);
-            await Task.Delay(150);
+            await app.Until(() => !settings.Devices.IsEmpty, "devices");
             app.Window.Shoot($"look{look}-settings");
             app.Model.Go(app.Model.Overview);
             app.Window.Shoot($"look{look}-overview");
             app.Model.OpenWorld(app.World);
-            await Task.Delay(150);
+            await app.Until(() => app.Model.Page is WorldPageModel { History.IsEmpty: false }, "history");
             app.Window.Shoot($"look{look}-world");
             app.Model.Go(new ShareModel(app.Model));
             app.Window.Shoot($"look{look}-share");
-            var page = new CrewsModel(app.Model);
-            app.Model.Go(page);
-            await Task.Delay(150);
+            var crews = new CrewsModel(app.Model);
+            app.Model.Go(crews);
+            Dispatcher.UIThread.RunJobs();
             var more = app.Window.GetVisualDescendants().OfType<MoreButton>().First();
             more.Flyout!.ShowAt(more);
             app.Window.Shoot($"look{look}-crew");
             more.Flyout.Hide();
-            await page.Crew!.Invite.Command.ExecuteAsync(null);
-            await Task.Delay(100);
+            await crews.Crew!.Invite.Command.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
             var box = app.Window.GetVisualDescendants().OfType<TextBox>().First(b => b.IsEffectivelyVisible && b.IsReadOnly);
-            Assert.Equal(box.Text, box.SelectedText);
+            await app.Until(() => box.Text?.Length > 0 && box.Text == box.SelectedText, "the link is selected");
             Assert.True(Contrast(box.SelectionBrush, box.SelectionForegroundBrush) > 4.5);
             Assert.Equal(look == 2 ? "#ff3e8a90" : "#ff0d2028", Application.Current.FindResource(app.Window.ActualThemeVariant, "SystemAccentColor")!.ToString()!.ToLowerInvariant());
             Assert.True(Contrast(app.Window.Background, app.Window.Foreground) > 7);
             app.Window.Shoot($"look{look}-invite");
             app.Model.CloseQuestion();
             await app.Model.Try(() => throw new IOException("example"));
-            await page.Crew.Members[1].Acts[1].Command.ExecuteAsync(null);
+            await crews.Crew.Members[1].Acts[1].Command.ExecuteAsync(null);
             app.Window.Shoot($"look{look}-remove");
             app.Model.CloseQuestion();
         }
@@ -577,7 +582,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
     public Task Every_screen_fits_and_works_with_the_keyboard(string language) => Ui.Run(async () =>
     {
         await using var app = await TestApp.Start(anna, language: language);
-        await app.Until(() => app.Model.Worlds.Any(w => w.World is not null), "connected");
+        await app.Until(() => app.Model.State.HasSnapshot && app.Model.Worlds.Any(w => w.World is not null), "connected");
         var world = app.World;
         app.Window.Width = 820;
         foreach (var (name, open) in new (string, Action)[]
@@ -587,7 +592,13 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         })
         {
             open();
-            await Task.Delay(150);
+            await app.Until(() => app.Model.Page switch
+            {
+                WorldPageModel p => !p.History.IsEmpty,
+                SettingsModel p => !p.Devices.IsEmpty,
+                CrewsModel p => p.Join.CanCreate,
+                _ => true,
+            }, name);
             app.Window.Shoot($"{language}-{name}");
             Fits(app.Window);
             ReachesEverything(app.Window);

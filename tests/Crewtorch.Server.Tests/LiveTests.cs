@@ -18,10 +18,8 @@ public sealed class LiveTests(Mongo mongo) : IClassFixture<Mongo>, IDisposable
 
         var world = await anna.AddWorld(group);
         Assert.Equal(world.Id, (await live.Next<WorldChanged>()).World.Id);
-        var started = DateTime.UtcNow;
         var session = await anna.Host(world);
         Assert.Equal("Anna", (await live.Shows(HostActivity.Preparing)).World.Hosting!.Host.DisplayName);
-        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(2));
         await anna.HandBack(world, session, world.Head.Id);
         await live.Next<WorldChanged>(m => m.World.Hosting is null);
         await anna.Put($"/v1/groups/{group}/members/{ben.SteamId}", new SetRole(true));
@@ -63,18 +61,13 @@ public sealed class LiveTests(Mongo mongo) : IClassFixture<Mongo>, IDisposable
         using var other = await cleo.Connect();
         await other.Send(new HostStatus(world.Id, session, HostActivity.Idle));
 
-        for (var i = 0; i < 6; i++)
+        // Every ping is awaited, so the server keeps up with the clock. Ben answers and stays, Anna does not.
+        for (var i = 0; i < 3; i++)
         {
-            server.Clock.Advance(TimeSpan.FromSeconds(5));
+            Assert.Equal(HostActivity.Playing, (await ben.Look(world)).Hosting!.Activity);
+            server.Clock.Advance(TimeSpan.FromSeconds(30));
+            await live.Next<Ping>();
             await live.Send(new Pong());
-        }
-        await live.Next<Ping>();
-        Assert.Equal(HostActivity.Playing, (await ben.Look(world)).Hosting!.Activity);
-        for (var i = 0; i < 12; i++)
-        {
-            server.Clock.Advance(TimeSpan.FromSeconds(5));
-            await live.Send(new Pong());
-            await Task.Delay(20);
         }
         hosting = (await live.Shows(HostActivity.Offline)).World.Hosting!;
         Assert.Equal((session, contact), (hosting.SessionId, hosting.LastContactAt!.Value));

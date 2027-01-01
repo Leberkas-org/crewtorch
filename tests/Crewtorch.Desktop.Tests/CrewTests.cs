@@ -183,7 +183,7 @@ public sealed class CrewTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetim
         var form = Form<InviteModel>(app);
         Assert.Null(copied);
         Assert.Contains(app.Window.Shown(), t => t.Contains("once and for 7 days"));
-        await Task.Delay(100);
+        await app.Until(() => app.Window.FocusManager?.GetFocusedElement() is TextBox, "the link is chosen");
         var box = Assert.IsType<TextBox>(app.Window.FocusManager!.GetFocusedElement());
         Assert.Equal(form.Link, box.Text);
         for (var i = 0; i < 12; i++)
@@ -280,7 +280,7 @@ public sealed class CrewTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetim
         Assert.Equal("Ben is now in Night shift.", app.Model.Notice);
         await app.Until(() => !Offered("Ben").Contains("Add to Night shift"), "not offered twice");
         Assert.Contains("Add to Night shift", Offered("Cleo"));
-        await Ui.Until(() => ben.Client.State.Groups.Any(g => g.Id == second.Id), "Ben is in without a link");
+        await Patient.Until(() => ben.Client.State.Groups.Any(g => g.Id == second.Id), "Ben is in without a link");
     });
 
     [Fact]
@@ -317,9 +317,11 @@ public sealed class CrewTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetim
     [Fact]
     public Task Who_may_not_create_a_crew_is_not_told_about_it() => With(ben, async app =>
     {
+        int Asked() => ben.Cable.Sent.Count(s => s == "GET /v1/me");
+        var before = Asked();
         await app.Click("Crew");
-        await Task.Delay(300);
-        Assert.NotNull(app.Window.Button("Join another crew"));
+        await app.Until(() => Asked() > before && ben.Cable.Running == 0, "knows what is allowed");
+        await app.Until(() => app.Window.Button("Join another crew") is not null, "may join one");
         await ben.Friend.Delete($"/v1/groups/{group}/members/{ben.Friend.SteamId}");
         await app.Until(() => Page(app).Crew is null && app.Window.Shown().Contains("You are not in a crew yet"), "in no crew");
         Assert.DoesNotContain(app.Window.Shown(), t => t.Contains("create", StringComparison.OrdinalIgnoreCase));
@@ -379,7 +381,7 @@ public sealed class CrewTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetim
         await app.Click("Save name");
         Assert.False(app.Model.HasQuestion);
         await app.Until(() => Page(app).Crew!.Name == "Deep diggers", "renamed");
-        await Ui.Until(() => ben.Client.State.Groups.Single().Name == "Deep diggers", "Ben sees it");
+        await Patient.Until(() => ben.Client.State.Groups.Single().Name == "Deep diggers", "Ben sees it");
     });
 
     [Fact]

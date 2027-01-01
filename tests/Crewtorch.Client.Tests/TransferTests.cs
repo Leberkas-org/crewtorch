@@ -32,7 +32,7 @@ public sealed class SignInTests(Mongo mongo) : IClassFixture<Mongo>
             var back = await browser.GetAsync(QueryHelpers.AddQueryString("/v1/auth/callback?state=" + TestServer.StateOf(steam),
                 FakeSteam.SignIn(steam.ToString(), TestServer.Admin)));
             pages.Add(await local.GetStringAsync(back.Headers.Location));
-        }), new CancellationTokenSource(TimeSpan.FromSeconds(20)).Token);
+        }), Patient.Token);
         await browsing;
 
         Assert.Equal(TestServer.Admin.ToString(), signedIn.SteamId);
@@ -92,7 +92,12 @@ public sealed class TransferTests(Mongo mongo) : IClassFixture<Mongo>, IDisposab
                 await transfers.Upload(api, group, path, entry, progress.Add, default);
                 break;
             }
-            catch (ServerUnreachableException) { await Task.Delay(200); }
+            catch (ServerUnreachableException)
+            {
+                // The parts beside the failed one still arrive. Only after that it is known what is missing.
+                await Task.Delay(200);
+                await Patient.Until(() => cable.Running == 0, "the other parts are stored");
+            }
         }
         Assert.Equal(1, progress[^1]);
         var stored = cable.Sent.Where(s => s.StartsWith("PUT")).ToList();
