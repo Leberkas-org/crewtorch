@@ -48,6 +48,17 @@ The system SHALL show each member with a face, the name, whether they are an adm
 - **WHEN** a member was added by SteamID64 and has not chosen a name
 - **THEN** the page shows the SteamID64 and says that there is no name yet
 
+### Requirement: Colors of faces
+The system SHALL give every member of a crew a color of their own, which is the same for everybody in the crew and on every page.
+
+#### Scenario: Two members with the same first letter
+- **WHEN** two members of a crew have names with the same first letter
+- **THEN** their faces have different colors
+
+#### Scenario: Large crew
+- **WHEN** a crew has more members than there are colors
+- **THEN** colors are used again and the letters stay readable
+
 ### Requirement: Inviting a friend
 The system SHALL offer admins one action to invite a friend, which shows a new invite link to copy.
 

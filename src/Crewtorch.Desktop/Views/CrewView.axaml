@@ -14,7 +14,7 @@
             <Grid ColumnDefinitions="58,*,Auto">
               <StackPanel HorizontalAlignment="Left" Width="42" AutomationProperties.AccessibilityView="Raw">
                 <v:Torch Width="24" Height="30" Margin="0,-2,0,-6" IsVisible="{Binding HoldsTorch}" Classes.gone="{Binding IsGone}" />
-                <Border Width="42" Height="42" CornerRadius="21" Classes="mate" Classes.holds="{Binding HoldsTorch}">
+                <Border Width="42" Height="42" CornerRadius="21" Classes="mate" Background="{Binding Color}" Classes.holds="{Binding HoldsTorch}">
                   <TextBlock Text="{Binding Initial}" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource Head}" FontWeight="SemiBold" FontSize="17" />
                 </Border>
               </StackPanel>

@@ -27,6 +27,7 @@ See proposal.md for the reasons and `docs/mockups/desktop/crew.html` for the app
 - **Renaming uses the existing route** of the server with one new method in `ServerApi`.
 - **Small fixes:** the selected save gets the light background and a dark outline through the list styles. The space for the torch only exists while somebody holds it. Settings begin with a group for language and starting with Windows, followed by uploads, notifications, devices and the app itself. Device rows share their column widths.
 - **Two looks through theme dictionaries.** Colors are named after their use and looked up dynamically, so a change is visible at once without building the window again. The side menu, the logo and the notifications are dark in both looks. The setting is stored as "light" or "dark", and nothing stored means the look of Windows.
+- **The color of a face comes from the SteamID64.** When somebody earlier in the crew already has it, the next free color is taken, so that a crew never shares one before all are used. The order of joining decides, so new members do not change the colors of the others. White letters are readable on all of them, which allows the same colors in both looks. The host is marked by a strong ring and the torch.
 
 ## Risks / Trade-offs
 

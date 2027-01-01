@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Avalonia.Media;
 using Crewtorch.Client;
 using Crewtorch.Core;
 using Crewtorch.Protocol;
@@ -138,6 +139,7 @@ public sealed record MemberRow(string SteamId, string Initial, string Name, bool
 {
     public ImmutableList<ActModel> Acts { get; init; } = [];
     public bool HasActs => !Acts.IsEmpty;
+    public IBrush? Color { get; init; }
 
     /// <param name="isOnline">Without a connection nobody knows who is hosting.</param>
     public static MemberRow Of(Member member, bool isMe, IEnumerable<World> saves, bool isOnline, Texts t, DateTimeOffset now)
@@ -203,8 +205,9 @@ public sealed class CrewModel : PageModel
         IsAdmin = group.Members.Exists(m => m.IsAdmin && m.Player.SteamId == app.PlayerText);
 
         var saves = app.Worlds.Where(w => w.Status.GroupId == Id).Select(w => w.World).OfType<World>().ToList();
+        var colors = FaceColors.Of(group);
         ImmutableList<MemberRow> members = [.. group.Members
-            .Select(m => MemberRow.Of(m, m.Player.SteamId == app.PlayerText, saves, app.IsOnline, app.Texts, app.Now) with { Acts = ActsFor(m) })
+            .Select(m => MemberRow.Of(m, m.Player.SteamId == app.PlayerText, saves, app.IsOnline, app.Texts, app.Now) with { Acts = ActsFor(m), Color = colors[m.Player.SteamId] })
             .OrderByDescending(m => m.HoldsTorch)];
         // The same list again would only throw away the buttons and the keyboard focus.
         if (members.Count != Members.Count || members.Zip(Members).Any(p => p.First with { Acts = [] } != p.Second with { Acts = [] } || !p.First.Acts.Select(a => a.Label).SequenceEqual(p.Second.Acts.Select(a => a.Label)))) Members = members;

@@ -35,7 +35,8 @@
 - [x] 5.2 Test-first: the look follows Windows, can be chosen in the settings and survives a restart; verify the tests pass
 - [x] 5.3 Name all colors after their use and add the dark ones; verify in dark screenshots of all pages, dialogs and menus
 - [x] 5.4 Test-first: replace the form for a SteamID64 by adding a member to another crew from the menu; verify the tests pass
-- [x] 5.5 Verify the group with `dotnet test tests/Crewtorch.Desktop.Tests`
+- [x] 5.5 Test-first: a color for each face from the SteamID64, different within a crew; verify the tests pass
+- [x] 5.6 Verify the group with `dotnet test tests/Crewtorch.Desktop.Tests`
 
 ## 6. Whole app
 

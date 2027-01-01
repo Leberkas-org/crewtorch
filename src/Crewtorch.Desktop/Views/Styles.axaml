@@ -86,10 +86,9 @@
     <Style Selector="^:selected"><Setter Property="BorderBrush" Value="{DynamicResource Ink}" /></Style>
     <Style Selector="^:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource Bone}" /></Style>
   </Style>
-  <!-- A face. Whoever hosts is dark and holds the torch. -->
-  <Style Selector="Border.mate"><Setter Property="Background" Value="{DynamicResource Bone}" /><Setter Property="BorderBrush" Value="{DynamicResource Line}" /><Setter Property="BorderThickness" Value="1.5" /></Style>
-  <Style Selector="Border.holds"><Setter Property="Background" Value="{DynamicResource Strong}" /><Setter Property="BorderBrush" Value="{DynamicResource Strong}" /></Style>
-  <Style Selector="Border.holds TextBlock"><Setter Property="Foreground" Value="{DynamicResource OnStrong}" /></Style>
+  <!-- A face. Whoever hosts has a ring and holds the torch. -->
+  <Style Selector="Border.mate TextBlock"><Setter Property="Foreground" Value="White" /></Style>
+  <Style Selector="Border.holds"><Setter Property="BorderBrush" Value="{DynamicResource Strong}" /><Setter Property="BorderThickness" Value="2.5" /></Style>
   <Style Selector="v|Torch.gone"><Setter Property="Opacity" Value="0.35" /></Style>
   <Style Selector="Border.tag"><Setter Property="BorderBrush" Value="{DynamicResource Line}" /><Setter Property="BorderThickness" Value="1.5" /><Setter Property="CornerRadius" Value="4" /><Setter Property="Padding" Value="6,0" /><Setter Property="Margin" Value="8,0,0,0" /></Style>
   <Style Selector="StackPanel.field"><Setter Property="Spacing" Value="5" /><Setter Property="MaxWidth" Value="460" /><Setter Property="HorizontalAlignment" Value="Left" /><Setter Property="MinWidth" Value="380" /></Style>

@@ -61,6 +61,28 @@ public sealed class MemberTests
         Assert.Equal((Nobody.SteamId, "No name yet", false), (added.Name, added.What, added.IsAdmin));
     }
 
+    static Group Crew(params ulong[] ids) => new(Guid.Empty, "Diggers", [.. ids.Select(i => new Member(new(i.ToString()), false))], 0, 1);
+
+    [Fact]
+    public void Everybody_in_a_crew_has_a_color_of_their_own()
+    {
+        const ulong first = 76561198000000001;
+        var all = Enumerable.Range(0, FaceColors.All.Length).Select(i => first + (ulong)i).ToArray();
+        Assert.Equal(all.Length, FaceColors.Of(Crew(all)).Values.Distinct().Count());
+        Assert.Equal(all.Length + 5, FaceColors.Of(Crew([.. all, .. Enumerable.Range(100, 5).Select(i => first + (ulong)i)])).Count);
+
+        // Whoever joins later changes nothing for the others.
+        var before = FaceColors.Of(Crew(all[..4]));
+        var after = FaceColors.Of(Crew(all));
+        Assert.All(before, c => Assert.Same(c.Value, after[c.Key]));
+        // Friends of different crews usually do not get the same few colors.
+        Assert.True(Enumerable.Range(0, 200).Select(i => FaceColors.Of(Crew(first + (ulong)i)).Values.Single()).GroupBy(c => c).Max(g => g.Count()) < 40);
+    }
+
+    [Fact]
+    public void White_letters_are_readable_on_every_color() =>
+        Assert.All(FaceColors.All, c => Assert.True(AppTests.Contrast(c, Avalonia.Media.Brushes.White) >= 4.5, c.ToString()));
+
     [Theory]
     [InlineData(89, false)]
     [InlineData(90, true)]

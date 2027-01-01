@@ -376,7 +376,7 @@ public sealed class AppTests(Mongo mongo) : IClassFixture<Mongo>, IAsyncLifetime
         }
     });
 
-    static double Contrast(IBrush? one, IBrush? other)
+    internal static double Contrast(IBrush? one, IBrush? other)
     {
         static double Light(IBrush? brush)
         {
